@@ -38,6 +38,7 @@ type
     Bar: TPanel;
     BtnView: TSpeedButton;
     BtnEdit: TSpeedButton;
+    BtnNew: TSpeedButton;
     BtnOpen: TSpeedButton;
     BtnSave: TSpeedButton;
     BtnZoomOut: TSpeedButton;
@@ -62,6 +63,20 @@ type
     BtnFence: TSpeedButton;
     BtnTable: TSpeedButton;
     BtnRule: TSpeedButton;
+    FindBar: TPanel;
+    FindFrame: TPanel;
+    FindFill: TPanel;
+    EdFind: TEdit;
+    BtnFindPrev: TSpeedButton;
+    BtnFindNext: TSpeedButton;
+    BtnFindCase: TSpeedButton;
+    ReplaceFrame: TPanel;
+    ReplaceFill: TPanel;
+    EdReplace: TEdit;
+    BtnReplace: TSpeedButton;
+    BtnReplaceAll: TSpeedButton;
+    LblFind: TLabel;
+    BtnFindClose: TSpeedButton;
     StatusFrame: TPanel;
     StatusPanel: TPanel;
     LblPath: TLabel;
@@ -85,6 +100,15 @@ type
     procedure ZoomInClick(Sender: TObject);
     procedure CloseClick(Sender: TObject);
     procedure FormatClick(Sender: TObject);
+    procedure NewClick(Sender: TObject);
+    procedure FindNextClick(Sender: TObject);
+    procedure FindPrevClick(Sender: TObject);
+    procedure ReplaceClick(Sender: TObject);
+    procedure ReplaceAllClick(Sender: TObject);
+    procedure FindCloseClick(Sender: TObject);
+    procedure FindChange(Sender: TObject);
+    procedure FindKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure FindKeyPress(Sender: TObject; var Key: Char);
   private
     FView: TEdgeBrowser;
     FEditor: TSynEdit;
@@ -117,9 +141,21 @@ type
     FSeenSize: Int64;
     FSeenCount: Integer;
     FChecking: Boolean;
+    FForceReload: Boolean;
+    FFindOpen: Boolean;
+    function IsDirty(Exact: Boolean = True): Boolean;
+    procedure MarkClean;
+    procedure NewFile;
+    procedure OpenFind;
+    procedure CloseFind;
+    procedure DoFind(Backwards: Boolean);
+    function FindOptions: TSynSearchOptions;
+    procedure SelectionEnds(out First, Last: TBufferCoord);
+    procedure ToggleInlineMark(const Mark: string);
+    procedure InsertBlock(const Body: string; SelectSecondLine: Boolean);
     procedure NoteDiskState;
     procedure WatchTick(Sender: TObject);
-    procedure ReloadFromDisk;
+    function ReloadFromDisk: Boolean;
     procedure CreateViewAndEditor;
     procedure ApplySavedWindow;
     procedure CaptureWindowSettings;
@@ -172,6 +208,7 @@ uses
   Winapi.DwmApi,
   Winapi.UxTheme,
   SynEditTextBuffer,
+  SynEditSearch,
   Winapi.ActiveX,
   Winapi.EdgeUtils,
   System.Win.Registry,
@@ -194,12 +231,21 @@ begin
   end;
 end;
 
+const
+  { FRendered when the page does not show the text, whatever the text is }
+  NotRendered = #0;
+
+{ C:\dir\name.md -> file:///C:/dir/name.md, and a network path
+  \\server\share\name.md -> file://server/share/name.md. }
 function PathToFileUrl(const APath: string): string;
 var
   I: Integer;
   C: Char;
 begin
-  Result := 'file:///';
+  if APath.StartsWith('\\') then
+    Result := 'file:'
+  else
+    Result := 'file:///';
   for I := 1 to Length(APath) do
   begin
     C := APath[I];
@@ -216,16 +262,29 @@ begin
   end;
 end;
 
-{ file:///C:/dir/name.md#part  ->  C:\dir\name.md.  Empty when it is not a
-  local file URL. }
+{ file:///C:/dir/name.md#part  ->  C:\dir\name.md, and
+  file://server/share/name.md  ->  \\server\share\name.md.  Empty when it is
+  not a file URL. }
 function FileUrlToPath(const Url: string): string;
 var
-  P: Integer;
+  P, Slashes: Integer;
 begin
   Result := '';
-  if not Url.StartsWith('file:///', True) then
+  if not Url.StartsWith('file:', True) then
     Exit;
-  Result := Copy(Url, Length('file:///') + 1, MaxInt);
+  Result := Copy(Url, Length('file:') + 1, MaxInt);
+  Slashes := 0;
+  while (Slashes < Length(Result)) and (Result[Slashes + 1] = '/') do
+    Inc(Slashes);
+  Delete(Result, 1, Slashes);
+  { two slashes, or more than three, are followed by a server name }
+  if (Slashes = 2) or (Slashes > 3) then
+    Result := '//' + Result
+  else if Slashes <> 3 then
+  begin
+    Result := '';
+    Exit;
+  end;
   P := Pos('#', Result);
   if P > 0 then
     Result := Copy(Result, 1, P - 1);
@@ -259,6 +318,30 @@ begin
     Time := SR.TimeStamp;
     Size := SR.Size;
     System.SysUtils.FindClose(SR);
+  end;
+end;
+
+function SameBytes(const A, B: TBytes): Boolean;
+begin
+  Result := (Length(A) = Length(B)) and
+    ((Length(A) = 0) or CompareMem(@A[0], @B[0], Length(A)));
+end;
+
+{ Rendered pages a crashed copy of the program left in %TEMP%. Only files
+  more than a day old go, so a copy that is running now keeps its page. }
+procedure DeleteOldPreviews;
+var
+  Dir, Name: string;
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, 'NowYouSee');
+  if not TDirectory.Exists(Dir) then
+    Exit;
+  try
+    for Name in TDirectory.GetFiles(Dir, 'preview-*.html') do
+      if Now - TFile.GetLastWriteTime(Name) > 1 then
+        System.SysUtils.DeleteFile(Name);
+  except
+    { not worth a message }
   end;
 end;
 
@@ -298,6 +381,7 @@ begin
   FEditor.OnChange := EditorChanged;
   FEditor.OnStatusChange := EditorStatus;
   FEditor.BorderStyle := bsNone;
+  FEditor.SearchEngine := TSynEditSearch.Create(Self);
 
   FView := TEdgeBrowser.Create(Self);
   FView.Parent := Host;
@@ -356,7 +440,29 @@ begin
   BtnView.Down := not FEditing;
   BtnEdit.Down := FEditing;
   EditBar.Visible := FEditing;
+  FindBar.Visible := FEditing and FFindOpen;
+  { top-aligned panels stack in the order of their Top }
   Bar.Top := 0;
+  EditBar.Top := Bar.Top + Bar.Height;
+  FindBar.Top := EditBar.Top + EditBar.Height;
+end;
+
+{ Has the text changed since it was read or saved? SynEdit's own flag is
+  cheap and says "not touched" reliably. When it says "touched", the exact
+  answer compares the text, so typing a letter and deleting it again is not
+  a change. Exact = False skips that for the status bar of a large file,
+  where it would run on every key. }
+function TMainForm.IsDirty(Exact: Boolean): Boolean;
+begin
+  Result := FEditor.Modified;
+  if Result and Exact then
+    Result := FDoc.IsDirty(FEditor.Text);
+end;
+
+procedure TMainForm.MarkClean;
+begin
+  FDoc.MarkSaved(FEditor.Text);
+  FEditor.Modified := False;
 end;
 
 procedure TMainForm.ApplyChrome;
@@ -405,8 +511,20 @@ begin
     BtnTheme.Caption := 'Light'
   else
     BtnTheme.Caption := 'Dark';
+  FindBar.Color := FPalette.Window;
+  { the find boxes have the same one-pixel border as the editor }
+  FindFrame.Color := FPalette.Border;
+  FindFill.Color := FPalette.Editor;
+  EdFind.Color := FPalette.Editor;
+  EdFind.Font.Color := FPalette.EditorText;
+  ReplaceFrame.Color := FPalette.Border;
+  ReplaceFill.Color := FPalette.Editor;
+  EdReplace.Color := FPalette.Editor;
+  EdReplace.Font.Color := FPalette.EditorText;
+  LblFind.Font.Color := FPalette.Muted;
   InkButtons(Bar);
   InkButtons(EditBar);
+  InkButtons(FindBar);
   ShowMode;
   ApplyEditorColors;
   UpdateStatus;
@@ -425,7 +543,7 @@ var
   Name: string;
   Dirty: Boolean;
 begin
-  Dirty := FDoc.IsDirty(FEditor.Text);
+  Dirty := IsDirty(LineCount <= 5000);
   if FDoc.FilePath = '' then
   begin
     Name := 'Untitled';
@@ -657,7 +775,7 @@ begin
   else
     FSettings.Theme := tkDark;
   PersistSettings;
-  FRendered := '';
+  FRendered := NotRendered;
   ApplyChrome;
   if not FEditing then
     RefreshView;
@@ -746,13 +864,13 @@ var
   Answer: Integer;
 begin
   Result := True;
-  if not FDoc.IsDirty(FEditor.Text) then
+  if not IsDirty then
     Exit;
   Answer := MessageDlg('Save changes before closing this file?', mtConfirmation, [mbYes, mbNo, mbCancel], 0);
   if Answer = mrYes then
   begin
     SaveClick(nil);
-    Result := not FDoc.IsDirty(FEditor.Text);
+    Result := not IsDirty;
   end
   else
     Result := Answer = mrNo;
@@ -795,9 +913,10 @@ begin
   finally
     FLoading := False;
   end;
-  FDoc.MarkSaved(FEditor.Text);
+  MarkClean;
   NoteDiskState;
-  FRendered := '';
+  FForceReload := False;
+  FRendered := NotRendered;
   Line := FCaretLine;
   if Line > LineCount then
     Line := LineCount;
@@ -820,8 +939,42 @@ begin
   end;
 end;
 
-procedure TMainForm.ReloadFromDisk;
+{ An empty, unnamed document, opened in Edit. }
+procedure TMainForm.NewFile;
 begin
+  if not ConfirmDiscard then
+    Exit;
+  FDoc.FilePath := '';
+  FDoc.Encoding := neUtf8;
+  FDoc.HadBom := False;
+  FDoc.LineEnding := sLineBreak;
+  FCaretLine := 1;
+  FCaretCol := 1;
+  FTopLine := 1;
+  FLoading := True;
+  try
+    FEditor.Text := '';
+    FEditor.ClearUndo;
+  finally
+    FLoading := False;
+  end;
+  MarkClean;
+  NoteDiskState;
+  FForceReload := False;
+  FRendered := NotRendered;
+  ShowEditor;
+end;
+
+procedure TMainForm.NewClick(Sender: TObject);
+begin
+  NewFile;
+end;
+
+{ False when the file could not be read, which happens while the other
+  program still has it open. }
+function TMainForm.ReloadFromDisk: Boolean;
+begin
+  Result := False;
   if (not FEditing) and FWebReady and FView.Visible then
     { stay at the part of the page being read }
     FView.ExecuteScript('nysTopLine()',
@@ -836,8 +989,9 @@ begin
       end);
   try
     LoadFile(FDoc.FilePath, True);
+    Result := True;
   except
-    { the other program may still have it open; the next tick tries again }
+    { the next tick tries again }
   end;
 end;
 
@@ -856,6 +1010,17 @@ begin
     Exit;
   if not FileStamp(FDoc.FilePath, T, S) then
     Exit;
+  if FForceReload then
+  begin
+    { the user said yes to a reload that could not read the file yet }
+    FChecking := True;
+    try
+      ReloadFromDisk;
+    finally
+      FChecking := False;
+    end;
+    Exit;
+  end;
   if (T = FDiskTime) and (S = FDiskSize) then
   begin
     FSeenCount := 0;
@@ -870,7 +1035,7 @@ begin
   end;
   FChecking := True;
   try
-    if not FDoc.IsDirty(FEditor.Text) then
+    if not IsDirty then
       ReloadFromDisk
     else if Application.Active then
     begin
@@ -882,7 +1047,7 @@ begin
       if MessageDlg(ExtractFileName(FDoc.FilePath) + ' was changed by another program.' +
         sLineBreak + sLineBreak + 'Reload it, and lose the edits made here?',
         mtWarning, [mbYes, mbNo], 0) = mrYes then
-        ReloadFromDisk;
+        FForceReload := not ReloadFromDisk;
     end;
   finally
     FChecking := False;
@@ -901,14 +1066,29 @@ end;
 
 { Writes the text the way the file was found: same line endings, same
   encoding, same byte order mark. The version being replaced is kept beside
-  it as <name>.bak. }
+  it as <name>.bak.
+
+  When the file already holds exactly these bytes nothing is written, so
+  saving twice does not replace the backup with a copy of the file itself. }
 procedure TMainForm.SaveTo(const Path: string);
 var
-  EditorBreak, Content: string;
+  EditorBreak, Content, Name: string;
   Enc: TNysEncoding;
-  Bom: Boolean;
+  Bom, Same: Boolean;
   Bytes: TBytes;
+  T: TDateTime;
+  S: Int64;
 begin
+  { The watch needs a second or two to see a change. Save can be quicker. }
+  if SameText(Path, FDoc.FilePath) and (FDiskSize >= 0) and FileStamp(Path, T, S) and
+     ((T <> FDiskTime) or (S <> FDiskSize)) then
+  begin
+    Name := ExtractFileName(Path);
+    if MessageDlg(Name + ' was changed by another program after it was read.' +
+      sLineBreak + sLineBreak + 'Save over it? The other version is kept as ' + Name + '.bak.',
+      mtWarning, [mbOK, mbCancel], 0) <> mrOk then
+      Exit;
+  end;
   EditorBreak := FEditor.Lines.LineBreak;
   if EditorBreak = '' then
     EditorBreak := sLineBreak;
@@ -925,14 +1105,20 @@ begin
     Bom := False;
   end;
   Bytes := EncodeText(Content, Enc, Bom);
+  Same := False;
   if FileExists(Path) then
-    TFile.Copy(Path, Path + '.bak', True);
-  TFile.WriteAllBytes(Path, Bytes);
+  begin
+    Same := SameBytes(TFile.ReadAllBytes(Path), Bytes);
+    if not Same then
+      TFile.Copy(Path, Path + '.bak', True);
+  end;
+  if not Same then
+    TFile.WriteAllBytes(Path, Bytes);
   { Only after the write worked. }
   FDoc.FilePath := Path;
   FDoc.Encoding := Enc;
   FDoc.HadBom := Bom;
-  FDoc.MarkSaved(FEditor.Text);
+  MarkClean;
   NoteDiskState;
   UpdateStatus;
 end;
@@ -956,7 +1142,7 @@ begin
     Path := Path + '.md';
   SaveTo(Path);
   { relative images and links resolve against the new folder }
-  FRendered := '';
+  FRendered := NotRendered;
   if not FEditing then
     RefreshView;
   Result := True;
@@ -1039,6 +1225,86 @@ begin
   FEditor.SetFocus;
 end;
 
+{ Where the selection starts and ends, in that order. Both are the caret
+  when nothing is selected. }
+procedure TMainForm.SelectionEnds(out First, Last: TBufferCoord);
+begin
+  if FEditor.SelAvail then
+  begin
+    First := FEditor.BlockBegin;
+    Last := FEditor.BlockEnd;
+  end
+  else
+  begin
+    First := FEditor.CaretXY;
+    Last := First;
+  end;
+end;
+
+{ Bold, italic, strikethrough, inline code. The button puts the mark on, and
+  takes it off when it is already there. The words stay selected, so a
+  second button, or the same one again, works on them. }
+procedure TMainForm.ToggleInlineMark(const Mark: string);
+var
+  First, Last, SelA, SelB: TBufferCoord;
+  Before, After, Text: string;
+  TakeBefore, TakeAfter, SelFrom, SelLen: Integer;
+begin
+  SelectionEnds(First, Last);
+  Before := '';
+  After := '';
+  if (First.Line >= 1) and (Last.Line <= LineCount) then
+  begin
+    Before := Copy(FEditor.Lines[First.Line - 1], 1, First.Char - 1);
+    After := Copy(FEditor.Lines[Last.Line - 1], Last.Char, MaxInt);
+  end;
+  Text := ToggleInline(FEditor.SelText, Before, After, Mark, TakeBefore, TakeAfter, SelFrom, SelLen);
+  Dec(First.Char, TakeBefore);
+  Inc(Last.Char, TakeAfter);
+  FEditor.SetCaretAndSelection(Last, First, Last);
+  FEditor.SelText := Text;
+  if (Pos(#13, Text) = 0) and (Pos(#10, Text) = 0) then
+  begin
+    SelA := BufferCoord(First.Char + SelFrom, First.Line);
+    SelB := BufferCoord(First.Char + SelFrom + SelLen, First.Line);
+    FEditor.SetCaretAndSelection(SelB, SelA, SelB);
+  end;
+  FEditor.SetFocus;
+end;
+
+{ Code fence, table, rule: on lines of their own, wherever the caret was.
+  SelectSecondLine selects the second line of Body, which is the word to
+  type over in an empty code fence. }
+procedure TMainForm.InsertBlock(const Body: string; SelectSecondLine: Boolean);
+var
+  First, Last: TBufferCoord;
+  Before, After: string;
+  PrevBlank, NextBlank: Boolean;
+  Lead, Line: Integer;
+begin
+  SelectionEnds(First, Last);
+  Before := '';
+  After := '';
+  PrevBlank := True;
+  NextBlank := True;
+  if (First.Line >= 1) and (Last.Line <= LineCount) then
+  begin
+    Before := Copy(FEditor.Lines[First.Line - 1], 1, First.Char - 1);
+    After := Copy(FEditor.Lines[Last.Line - 1], Last.Char, MaxInt);
+    PrevBlank := (First.Line <= 1) or (Trim(FEditor.Lines[First.Line - 2]) = '');
+    NextBlank := (Last.Line >= LineCount) or (Trim(FEditor.Lines[Last.Line]) = '');
+  end;
+  FEditor.SelText := BlockInsert(Body, Before, After, PrevBlank, NextBlank, Lead);
+  if SelectSecondLine then
+  begin
+    Line := First.Line + Lead + 1;
+    if (Line >= 1) and (Line <= LineCount) then
+      FEditor.SetCaretAndSelection(BufferCoord(Length(FEditor.Lines[Line - 1]) + 1, Line),
+        BufferCoord(1, Line), BufferCoord(Length(FEditor.Lines[Line - 1]) + 1, Line));
+  end;
+  FEditor.SetFocus;
+end;
+
 procedure TMainForm.FormatClick(Sender: TObject);
 var
   Which: Integer;
@@ -1052,20 +1318,157 @@ begin
     0: PrefixSelection('# ');
     1: PrefixSelection('## ');
     2: PrefixSelection('### ');
-    3: ReplaceSelection(WrapSelection(Selected, '**', '**'), Length('**'));
-    4: ReplaceSelection(WrapSelection(Selected, '*', '*'), 1);
-    5: ReplaceSelection(WrapSelection(Selected, '~~', '~~'), 2);
-    6: ReplaceSelection(WrapSelection(Selected, '`', '`'), 1);
+    3: ToggleInlineMark('**');
+    4: ToggleInlineMark('*');
+    5: ToggleInlineMark('~~');
+    6: ToggleInlineMark('`');
     7: ReplaceSelection(LinkText(Selected, False), 1);
     8: ReplaceSelection(LinkText(Selected, True), 1);
     9: PrefixSelection('> ');
     10: PrefixSelection('- ');
     11: PrefixSelection('1. ');
     12: PrefixSelection('- [ ] ');
-    13: ReplaceSelection(FenceBlock(Selected), 0);
-    14: ReplaceSelection(TableSkeleton, 0);
-    15: ReplaceSelection(RuleText, 0);
+    13: InsertBlock(FenceBlock(Selected), Selected = '');
+    14: InsertBlock(TableSkeleton, False);
+    15: InsertBlock(RuleText, False);
   end;
+end;
+
+function TMainForm.FindOptions: TSynSearchOptions;
+begin
+  Result := [];
+  if BtnFindCase.Down then
+    Include(Result, ssoMatchCase);
+end;
+
+{ Ctrl+F in Edit. In View the page has its own find. }
+procedure TMainForm.OpenFind;
+var
+  Sel: string;
+begin
+  if not FEditing then
+    Exit;
+  FFindOpen := True;
+  ShowMode;
+  Sel := FEditor.SelText;
+  if (Sel <> '') and (Pos(#13, Sel) = 0) and (Pos(#10, Sel) = 0) then
+    EdFind.Text := Sel;
+  LblFind.Caption := '';
+  EdFind.SetFocus;
+  EdFind.SelectAll;
+end;
+
+procedure TMainForm.CloseFind;
+begin
+  FFindOpen := False;
+  ShowMode;
+  if FEditing then
+    FEditor.SetFocus;
+end;
+
+{ The next match after the selection, or the one before it. At the end of
+  the text the search goes round to the other end. }
+procedure TMainForm.DoFind(Backwards: Boolean);
+var
+  Opts: TSynSearchOptions;
+  First, Last, DocStart, DocEnd: TBufferCoord;
+  Found: Integer;
+  Wrapped: Boolean;
+begin
+  if (not FEditing) or (EdFind.Text = '') or (LineCount = 0) then
+    Exit;
+  Opts := FindOptions;
+  if Backwards then
+    Include(Opts, ssoBackwards);
+  SelectionEnds(First, Last);
+  DocStart := BufferCoord(1, 1);
+  DocEnd := BufferCoord(Length(FEditor.Lines[LineCount - 1]) + 1, LineCount);
+  if Backwards then
+    Found := FEditor.SearchReplace(EdFind.Text, '', Opts, DocStart, First)
+  else
+    Found := FEditor.SearchReplace(EdFind.Text, '', Opts, Last, DocEnd);
+  Wrapped := Found = 0;
+  if Wrapped then
+    Found := FEditor.SearchReplace(EdFind.Text, '', Opts, DocStart, DocEnd);
+  if Found = 0 then
+    LblFind.Caption := 'Not found'
+  else if Wrapped then
+    LblFind.Caption := 'Started again from the other end'
+  else
+    LblFind.Caption := '';
+end;
+
+procedure TMainForm.FindNextClick(Sender: TObject);
+begin
+  DoFind(False);
+end;
+
+procedure TMainForm.FindPrevClick(Sender: TObject);
+begin
+  DoFind(True);
+end;
+
+{ Replaces the match that is selected, then goes to the next one. With no
+  match selected it only finds the first. }
+procedure TMainForm.ReplaceClick(Sender: TObject);
+var
+  Sel: string;
+  IsMatch: Boolean;
+begin
+  if (not FEditing) or (EdFind.Text = '') then
+    Exit;
+  Sel := FEditor.SelText;
+  if BtnFindCase.Down then
+    IsMatch := Sel = EdFind.Text
+  else
+    IsMatch := SameText(Sel, EdFind.Text);
+  if IsMatch then
+    FEditor.SelText := EdReplace.Text;
+  DoFind(False);
+end;
+
+procedure TMainForm.ReplaceAllClick(Sender: TObject);
+var
+  Count: Integer;
+begin
+  if (not FEditing) or (EdFind.Text = '') or (LineCount = 0) then
+    Exit;
+  Count := FEditor.SearchReplace(EdFind.Text, EdReplace.Text,
+    FindOptions + [ssoReplaceAll, ssoEntireScope]);
+  if Count = 0 then
+    LblFind.Caption := 'Not found'
+  else
+    LblFind.Caption := IntToStr(Count) + ' replaced';
+end;
+
+procedure TMainForm.FindCloseClick(Sender: TObject);
+begin
+  CloseFind;
+end;
+
+procedure TMainForm.FindChange(Sender: TObject);
+begin
+  LblFind.Caption := '';
+end;
+
+{ Enter in the find box goes to the next match, Shift+Enter to the one
+  before. Enter in the replace box replaces. Esc is in IsShortCut. }
+procedure TMainForm.FindKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if Key <> VK_RETURN then
+    Exit;
+  Key := 0;
+  if Sender = EdReplace then
+    ReplaceClick(Sender)
+  else
+    DoFind(ssShift in Shift);
+end;
+
+procedure TMainForm.FindKeyPress(Sender: TObject; var Key: Char);
+begin
+  { no beep for Enter }
+  if Key = #13 then
+    Key := #0;
 end;
 
 function IntersectsAnyMonitor(const R: TRect): Boolean;
@@ -1153,6 +1556,8 @@ begin
   FCaretLine := 1;
   FCaretCol := 1;
   FTopLine := 1;
+  FRendered := NotRendered;
+  DeleteOldPreviews;
   if not TryLoadSettings(FSettings) then
   begin
     FSettings := DefaultSettings;
@@ -1184,7 +1589,7 @@ begin
     finally
       FLoading := False;
     end;
-    FDoc.MarkSaved('');
+    MarkClean;
     NoteDiskState;
     UpdateStatus;
   end;
@@ -1253,7 +1658,22 @@ begin
   else if (Shift = [ssCtrl]) and (Message.CharCode = Ord('O')) then
     Action := 3
   else if (Shift = [ssCtrl]) and (Message.CharCode = Ord('E')) then
-    Action := 4;
+    Action := 4
+  else if (Shift = [ssCtrl]) and (Message.CharCode = Ord('N')) then
+    Action := 5
+  else if FEditing then
+  begin
+    { Find belongs to Edit. In View these keys go on to the page, which has
+      its own find. }
+    if (Shift = [ssCtrl]) and ((Message.CharCode = Ord('F')) or (Message.CharCode = Ord('H'))) then
+      Action := 6
+    else if (Message.CharCode = VK_F3) and (Shift = []) and (EdFind.Text <> '') then
+      Action := 7
+    else if (Message.CharCode = VK_F3) and (Shift = [ssShift]) and (EdFind.Text <> '') then
+      Action := 8
+    else if (Message.CharCode = VK_ESCAPE) and (Shift = []) and FFindOpen then
+      Action := 9;
+  end;
   if Action = 0 then
   begin
     Result := inherited IsShortCut(Message);
@@ -1268,6 +1688,11 @@ begin
         2: SaveAs;
         3: OpenClick(nil);
         4: ToggleMode;
+        5: NewFile;
+        6: OpenFind;
+        7: DoFind(False);
+        8: DoFind(True);
+        9: CloseFind;
       end;
     end);
 end;

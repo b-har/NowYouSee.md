@@ -55,8 +55,17 @@ object MainForm: TMainForm
       Caption = 'Edit'
       OnClick = EditClick
     end
-    object BtnOpen: TSpeedButton
+    object BtnNew: TSpeedButton
       Left = 170
+      Top = 6
+      Width = 72
+      Height = 32
+      Hint = 'New, empty document (Ctrl+N)'
+      Caption = 'New'
+      OnClick = NewClick
+    end
+    object BtnOpen: TSpeedButton
+      Left = 246
       Top = 6
       Width = 72
       Height = 32
@@ -65,7 +74,7 @@ object MainForm: TMainForm
       OnClick = OpenClick
     end
     object BtnSave: TSpeedButton
-      Left = 246
+      Left = 322
       Top = 6
       Width = 72
       Height = 32
@@ -74,7 +83,7 @@ object MainForm: TMainForm
       OnClick = SaveClick
     end
     object BtnZoomOut: TSpeedButton
-      Left = 336
+      Left = 412
       Top = 6
       Width = 38
       Height = 32
@@ -83,7 +92,7 @@ object MainForm: TMainForm
       OnClick = ZoomOutClick
     end
     object LblZoom: TLabel
-      Left = 376
+      Left = 452
       Top = 6
       Width = 52
       Height = 32
@@ -94,7 +103,7 @@ object MainForm: TMainForm
       Layout = tlCenter
     end
     object BtnZoomIn: TSpeedButton
-      Left = 430
+      Left = 506
       Top = 6
       Width = 38
       Height = 32
@@ -103,7 +112,7 @@ object MainForm: TMainForm
       OnClick = ZoomInClick
     end
     object BtnTheme: TSpeedButton
-      Left = 486
+      Left = 562
       Top = 6
       Width = 72
       Height = 32
@@ -309,6 +318,164 @@ object MainForm: TMainForm
       Hint = 'Horizontal rule'
       Caption = #8212
       OnClick = FormatClick
+    end
+  end
+  object FindBar: TPanel
+    Left = 8
+    Top = 84
+    Width = 1084
+    Height = 32
+    Align = alTop
+    BevelOuter = bvNone
+    DoubleBuffered = True
+    ParentBackground = False
+    ParentDoubleBuffered = False
+    TabOrder = 4
+    Visible = False
+    object BtnFindPrev: TSpeedButton
+      Left = 232
+      Top = 0
+      Width = 48
+      Height = 26
+      Hint = 'Previous match (Shift+F3)'
+      Caption = 'Prev'
+      OnClick = FindPrevClick
+    end
+    object BtnFindNext: TSpeedButton
+      Left = 282
+      Top = 0
+      Width = 48
+      Height = 26
+      Hint = 'Next match (F3, or Enter in the find box)'
+      Caption = 'Next'
+      OnClick = FindNextClick
+    end
+    object BtnFindCase: TSpeedButton
+      Left = 334
+      Top = 0
+      Width = 36
+      Height = 26
+      Hint = 'Match upper and lower case exactly'
+      AllowAllUp = True
+      GroupIndex = 2
+      Caption = 'Aa'
+    end
+    object BtnReplace: TSpeedButton
+      Left = 590
+      Top = 0
+      Width = 64
+      Height = 26
+      Hint = 'Replace this match and go to the next'
+      Caption = 'Replace'
+      OnClick = ReplaceClick
+    end
+    object BtnReplaceAll: TSpeedButton
+      Left = 656
+      Top = 0
+      Width = 40
+      Height = 26
+      Hint = 'Replace every match'
+      Caption = 'All'
+      OnClick = ReplaceAllClick
+    end
+    object LblFind: TLabel
+      Left = 708
+      Top = 0
+      Width = 330
+      Height = 26
+      Anchors = [akLeft, akTop, akRight]
+      AutoSize = False
+      Transparent = True
+      Layout = tlCenter
+    end
+    object BtnFindClose: TSpeedButton
+      Left = 1046
+      Top = 0
+      Width = 32
+      Height = 26
+      Hint = 'Close find (Esc)'
+      Anchors = [akTop, akRight]
+      Caption = 'x'
+      OnClick = FindCloseClick
+    end
+    object FindFrame: TPanel
+      Left = 6
+      Top = 1
+      Width = 220
+      Height = 24
+      BevelOuter = bvNone
+      Padding.Left = 1
+      Padding.Top = 1
+      Padding.Right = 1
+      Padding.Bottom = 1
+      ParentBackground = False
+      TabOrder = 0
+      object FindFill: TPanel
+        Left = 1
+        Top = 1
+        Width = 218
+        Height = 22
+        Align = alClient
+        BevelOuter = bvNone
+        ParentBackground = False
+        TabOrder = 0
+        object EdFind: TEdit
+          AlignWithMargins = True
+          Left = 6
+          Top = 3
+          Width = 208
+          Height = 17
+          Margins.Left = 6
+          Margins.Right = 4
+          Margins.Bottom = 2
+          Align = alClient
+          BorderStyle = bsNone
+          TabOrder = 0
+          TextHint = 'Find'
+          OnChange = FindChange
+          OnKeyDown = FindKeyDown
+          OnKeyPress = FindKeyPress
+        end
+      end
+    end
+    object ReplaceFrame: TPanel
+      Left = 382
+      Top = 1
+      Width = 202
+      Height = 24
+      BevelOuter = bvNone
+      Padding.Left = 1
+      Padding.Top = 1
+      Padding.Right = 1
+      Padding.Bottom = 1
+      ParentBackground = False
+      TabOrder = 1
+      object ReplaceFill: TPanel
+        Left = 1
+        Top = 1
+        Width = 200
+        Height = 22
+        Align = alClient
+        BevelOuter = bvNone
+        ParentBackground = False
+        TabOrder = 0
+        object EdReplace: TEdit
+          AlignWithMargins = True
+          Left = 6
+          Top = 3
+          Width = 190
+          Height = 17
+          Margins.Left = 6
+          Margins.Right = 4
+          Margins.Bottom = 2
+          Align = alClient
+          BorderStyle = bsNone
+          TabOrder = 0
+          TextHint = 'Replace with'
+          OnKeyDown = FindKeyDown
+          OnKeyPress = FindKeyPress
+        end
+      end
     end
   end
   object StatusFrame: TPanel

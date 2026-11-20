@@ -17,22 +17,31 @@ NowYouSee.exe notes.md
   the marks are easy to tell from the text. Code has a shaded background.
 - Switching keeps your place: Edit opens at the part of the page you were reading, and View
   scrolls to the line you were editing.
-- The inline buttons (bold, italic, code, link) wrap the selection. The block buttons
-  (headings, quote, lists, task) mark whole lines at the start of the line, wherever the caret
-  is, and take the mark off again if every line already has it.
-- Files are read as UTF-8, or UTF-16 when they say so. A file that is not valid UTF-8 is read
-  as ANSI, the Windows code page. Saving keeps the file's encoding, line endings, and byte
-  order mark. The status bar shows the encoding.
-- Each save keeps the previous version beside the file as `<name>.bak`.
+- Bold, italic, strikethrough and inline code go around the selection, and come off again when
+  you press the same button a second time.
+- Headings, quote, lists and task mark whole lines at the start of the line, wherever the
+  caret is. They also come off on a second press, and one kind of list mark replaces another.
+- Code fence, table and rule go on lines of their own, with a blank line around them, even
+  when the caret is in the middle of a sentence.
+- **Find and replace** (Ctrl+F) works in Edit. In View, Ctrl+F is the page's own find.
+- Files are read as UTF-8 or UTF-16. A file that is neither is read as ANSI, the Windows code
+  page. Saving keeps the file's encoding, line endings, and byte order mark. The status bar
+  shows the encoding.
+- Each save keeps the previous version beside the file as `<name>.bak`. Saving when nothing
+  has changed writes nothing, so the backup is always a different version.
 - If another program changes the open file, it is read again, at the same place. If you have
-  unsaved edits, you are asked first.
+  unsaved edits, you are asked first, and Save asks before it writes over the other version.
 
 | Key | Action |
 |---|---|
 | Ctrl+E | Switch between View and Edit |
+| Ctrl+N | New, empty document |
 | Ctrl+O | Open |
 | Ctrl+S | Save |
 | Ctrl+Shift+S | Save as |
+| Ctrl+F or Ctrl+H | Find and replace, in Edit |
+| F3 / Shift+F3 | Next / previous match |
+| Esc | Close the find bar |
 | Tab / Shift+Tab | Indent / unindent the selected lines |
 | Ctrl+mouse wheel | Zoom the page in View |
 

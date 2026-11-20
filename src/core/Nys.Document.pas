@@ -11,7 +11,8 @@ uses
 
 type
   { neAnsi is the Windows code page of this machine. A file is read as ANSI
-    only when it has no byte order mark and is not valid UTF-8. }
+    only when it has no byte order mark and is neither UTF-16 nor valid
+    UTF-8. }
   TNysEncoding = (neUtf8, neAnsi, neUtf16LE, neUtf16BE);
 
   TNysDocument = class
@@ -91,9 +92,41 @@ begin
   Result := True;
 end;
 
+{ UTF-16 with no byte order mark. Text in a Western script has a zero in
+  every second byte, on one side only; UTF-8 and ANSI text has none. }
+function LooksUtf16(const Bytes: TBytes; out BigEndian: Boolean): Boolean;
+var
+  I, N, Pairs, ZeroEven, ZeroOdd: Integer;
+begin
+  Result := False;
+  BigEndian := False;
+  N := Length(Bytes);
+  if (N < 2) or Odd(N) then
+    Exit;
+  ZeroEven := 0;
+  ZeroOdd := 0;
+  for I := 0 to N - 1 do
+    if Bytes[I] = 0 then
+    begin
+      if Odd(I) then
+        Inc(ZeroOdd)
+      else
+        Inc(ZeroEven);
+    end;
+  Pairs := N div 2;
+  if (ZeroOdd * 2 >= Pairs) and (ZeroEven * 20 <= Pairs) then
+    Result := True
+  else if (ZeroEven * 2 >= Pairs) and (ZeroOdd * 20 <= Pairs) then
+  begin
+    Result := True;
+    BigEndian := True;
+  end;
+end;
+
 function DecodeText(const Bytes: TBytes; out Encoding: TNysEncoding; out HadBom: Boolean): string;
 var
   N: Integer;
+  BigEndian: Boolean;
 begin
   N := Length(Bytes);
   HadBom := True;
@@ -115,7 +148,20 @@ begin
   else
   begin
     HadBom := False;
-    if IsValidUtf8(Bytes, 0) then
+    if LooksUtf16(Bytes, BigEndian) then
+    begin
+      if BigEndian then
+      begin
+        Encoding := neUtf16BE;
+        Result := TEncoding.BigEndianUnicode.GetString(Bytes);
+      end
+      else
+      begin
+        Encoding := neUtf16LE;
+        Result := TEncoding.Unicode.GetString(Bytes);
+      end;
+    end
+    else if IsValidUtf8(Bytes, 0) then
     begin
       Encoding := neUtf8;
       Result := TEncoding.UTF8.GetString(Bytes);
@@ -142,8 +188,8 @@ begin
   end;
   Body := Enc.GetBytes(Text);
   SetLength(Mark, 0);
-  { UTF-16 is not readable without its mark, so it always gets one. }
-  if (WithBom and (Encoding = neUtf8)) or (Encoding = neUtf16LE) or (Encoding = neUtf16BE) then
+  { ANSI has no mark. The others get theirs back if the file had one. }
+  if WithBom and (Encoding <> neAnsi) then
     Mark := Enc.GetPreamble;
   SetLength(Result, Length(Mark) + Length(Body));
   if Length(Mark) > 0 then

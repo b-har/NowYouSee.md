@@ -42,7 +42,7 @@ type
     BtnOpen: TSpeedButton;
     BtnSave: TSpeedButton;
     BtnZoomOut: TSpeedButton;
-    LblZoom: TLabel;
+    BtnZoom: TSpeedButton;
     BtnZoomIn: TSpeedButton;
     BtnTheme: TSpeedButton;
     BtnClose: TSpeedButton;
@@ -98,6 +98,7 @@ type
     procedure ThemeClick(Sender: TObject);
     procedure ZoomOutClick(Sender: TObject);
     procedure ZoomInClick(Sender: TObject);
+    procedure ZoomResetClick(Sender: TObject);
     procedure CloseClick(Sender: TObject);
     procedure FormatClick(Sender: TObject);
     procedure NewClick(Sender: TObject);
@@ -143,6 +144,7 @@ type
     FChecking: Boolean;
     FForceReload: Boolean;
     FFindOpen: Boolean;
+    FPaintHeld: Integer;
     function IsDirty(Exact: Boolean = True): Boolean;
     procedure MarkClean;
     procedure NewFile;
@@ -164,6 +166,10 @@ type
     procedure AssignIcons;
     procedure ApplyEditorColors;
     procedure ShowMode;
+    procedure HoldPaint;
+    procedure PaintBarTo(Panel: TPanel; DC: HDC; X, Y: Integer);
+    procedure PaintUnderView;
+    procedure ReleasePaint;
     procedure UpdateStatus;
     procedure ShowCaretPos;
     procedure EditorChanged(Sender: TObject);
@@ -436,16 +442,58 @@ begin
   FEditor.Invalidate;
 end;
 
+{ Between HoldPaint and ReleasePaint the window draws nothing, however many
+  controls are shown, hidden or moved. ReleasePaint then draws the whole
+  window at once, in its final layout. The calls nest. }
+procedure TMainForm.HoldPaint;
+begin
+  { not before the window is on screen: turning drawing back on would show it }
+  if (FPaintHeld = 0) and not (HandleAllocated and IsWindowVisible(Handle)) then
+    Exit;
+  Inc(FPaintHeld);
+  if FPaintHeld = 1 then
+    SendMessage(Handle, WM_SETREDRAW, WPARAM(False), 0);
+end;
+
+procedure TMainForm.ReleasePaint;
+begin
+  if FPaintHeld = 0 then
+    Exit;
+  Dec(FPaintHeld);
+  if FPaintHeld = 0 then
+  begin
+    SendMessage(Handle, WM_SETREDRAW, WPARAM(True), 0);
+    RedrawWindow(Handle, nil, 0, RDW_INVALIDATE or RDW_ERASE or RDW_FRAME or
+      RDW_ALLCHILDREN);
+    { the bars first: they are quick, and the editor can take a moment }
+    Bar.Update;
+    EditBar.Update;
+    FindBar.Update;
+    Update;
+  end;
+end;
+
 procedure TMainForm.ShowMode;
 begin
-  BtnView.Down := not FEditing;
-  BtnEdit.Down := FEditing;
-  EditBar.Visible := FEditing;
-  FindBar.Visible := FEditing and FFindOpen;
-  { top-aligned panels stack in the order of their Top }
-  Bar.Top := 0;
-  EditBar.Top := Bar.Top + Bar.Height;
-  FindBar.Top := EditBar.Top + EditBar.Height;
+  HoldPaint;
+  try
+    BtnView.Down := not FEditing;
+    BtnEdit.Down := FEditing;
+    { Top-aligned panels stack in the order of their Top. Bar stays where it
+      is: moving it, even for a moment, shows as a jump. The rest is placed
+      with alignment off, so the form is laid out once. }
+    DisableAlign;
+    try
+      EditBar.Visible := FEditing;
+      FindBar.Visible := FEditing and FFindOpen;
+      EditBar.Top := Bar.Top + Bar.Height;
+      FindBar.Top := EditBar.Top + EditBar.Height;
+    finally
+      EnableAlign;
+    end;
+  finally
+    ReleasePaint;
+  end;
 end;
 
 { Has the text changed since it was read or saved? SynEdit's own flag is
@@ -506,8 +554,7 @@ begin
   LblPath.Font.Color := FPalette.Text;
   LblPos.Font.Color := FPalette.Text;
   LblEnc.Font.Color := FPalette.Muted;
-  LblZoom.Font.Color := FPalette.Text;
-  LblZoom.Caption := IntToStr(FSettings.ZoomPercent) + '%';
+  BtnZoom.Caption := IntToStr(FSettings.ZoomPercent) + '%';
   if BtnTheme.IconName = '' then
   begin
     if FSettings.Theme = tkDark then
@@ -552,25 +599,25 @@ procedure TMainForm.AssignIcons;
 
 begin
   { the main bar }
-  Icon(BtnView, 'view', 20, True);
-  Icon(BtnEdit, 'edit', 20, True);
-  Icon(BtnNew, 'new', 20);
-  Icon(BtnOpen, 'open', 20);
-  Icon(BtnSave, 'save', 20);
-  Icon(BtnTheme, 'theme', 20);
-  Icon(BtnClose, 'close', 20);
+  Icon(BtnView, 'view', 16, True);
+  Icon(BtnEdit, 'edit', 16, True);
+  Icon(BtnNew, 'new', 16);
+  Icon(BtnOpen, 'open', 16);
+  Icon(BtnSave, 'save', 16);
+  Icon(BtnTheme, 'theme', 16);
+  Icon(BtnClose, 'close', 16);
   { the format bar. Headings, bold, italic and strikethrough stay as
     letters: they are their own best picture. }
-  Icon(BtnCode, 'code', 18);
-  Icon(BtnLink, 'link', 18);
-  Icon(BtnImage, 'image', 18);
-  Icon(BtnQuote, 'quote', 18);
-  Icon(BtnList, 'list', 18);
-  Icon(BtnNumber, 'number', 18);
-  Icon(BtnTask, 'task', 18);
-  Icon(BtnFence, 'fence', 18);
-  Icon(BtnTable, 'table', 18);
-  Icon(BtnRule, 'rule', 18);
+  Icon(BtnCode, 'code', 16);
+  Icon(BtnLink, 'link', 16);
+  Icon(BtnImage, 'image', 16);
+  Icon(BtnQuote, 'quote', 16);
+  Icon(BtnList, 'list', 16);
+  Icon(BtnNumber, 'number', 16);
+  Icon(BtnTask, 'task', 16);
+  Icon(BtnFence, 'fence', 16);
+  Icon(BtnTable, 'table', 16);
+  Icon(BtnRule, 'rule', 16);
   { the find bar }
   Icon(BtnFindPrev, 'prev', 16);
   Icon(BtnFindNext, 'next', 16);
@@ -650,26 +697,114 @@ begin
     FCaretCol := 1;
 end;
 
+{ Draws a bar and its buttons at X, Y of DC, whether or not the bar is on
+  screen. PaintTo draws nothing for a hidden panel. }
+procedure TMainForm.PaintBarTo(Panel: TPanel; DC: HDC; X, Y: Integer);
+var
+  I, Saved: Integer;
+  Brush: HBRUSH;
+  C: TControl;
+begin
+  Brush := CreateSolidBrush(ColorToRGB(Panel.Color));
+  FillRect(DC, Rect(X, Y, X + Panel.Width, Y + Panel.Height), Brush);
+  DeleteObject(Brush);
+  for I := 0 to Panel.ControlCount - 1 do
+  begin
+    C := Panel.Controls[I];
+    if not (C.Visible and (C is TGraphicControl)) then
+      Continue;
+    Saved := SaveDC(DC);
+    try
+      SetViewportOrgEx(DC, X + C.Left, Y + C.Top, nil);
+      IntersectClipRect(DC, 0, 0, C.Width, C.Height);
+      C.Perform(WM_PAINT, WPARAM(DC), 0);
+    finally
+      RestoreDC(DC, Saved);
+    end;
+  end;
+end;
+
+{ The rendered page is drawn by another process, on top of this window, and
+  it moves and goes at once, whatever this window is doing. What is under it
+  has never been painted, and shows for a moment when the page moves down or
+  goes. This paints that area as it is about to look: the format bar with
+  its buttons, where it is about to be, and the empty editor below it. }
+procedure TMainForm.PaintUnderView;
+var
+  DC: HDC;
+  R, Part: TRect;
+  Below: Integer;
+
+  procedure Fill(const Area: TRect; Color: TColor);
+  var
+    Brush: HBRUSH;
+  begin
+    Brush := CreateSolidBrush(ColorToRGB(Color));
+    FillRect(DC, Area, Brush);
+    DeleteObject(Brush);
+  end;
+
+begin
+  if not HandleAllocated then
+    Exit;
+  { a hidden bar is not kept in line with the window, so place it first }
+  EditBar.SetBounds(Bar.Left, Bar.Top + Bar.Height, Bar.Width, EditBar.Height);
+  Below := EditBar.Top + EditBar.Height;
+  if FFindOpen then
+    Inc(Below, FindBar.Height);
+  { a DC that does not leave out the child windows }
+  DC := GetDCEx(Handle, 0, DCX_CACHE);
+  if DC = 0 then
+    Exit;
+  try
+    R := Rect(Host.Left, Bar.Top + Bar.Height, Host.Left + Host.Width,
+      Host.Top + Host.Height);
+    Part := R;
+    Part.Bottom := Below + Host.Margins.Top;
+    Fill(Part, FPalette.Window);
+    Part := R;
+    Part.Top := Below + Host.Margins.Top;
+    Fill(Part, FPalette.Border);
+    InflateRect(Part, -1, -1);
+    Fill(Part, FPalette.Editor);
+    PaintBarTo(EditBar, DC, EditBar.Left, EditBar.Top);
+  finally
+    ReleaseDC(Handle, DC);
+  end;
+end;
+
+{ The order matters. The bars and the editor are laid out and painted while
+  the page is still there, and the page goes last, so what it uncovers is
+  already finished. }
 procedure TMainForm.ShowEditor;
 var
   Pos: TBufferCoord;
 begin
   FEditing := True;
+  if FView.Visible then
+    PaintUnderView;
+  HoldPaint;
+  try
+    FailLabel.Visible := False;
+    FEditor.Visible := True;
+    FEditor.BringToFront;
+    { the bars first, so the editor has its final size when it is scrolled }
+    ShowMode;
+    if FCaretLine > LineCount then
+      FCaretLine := LineCount;
+    if FCaretLine < 1 then
+      FCaretLine := 1;
+    Pos.Char := FCaretCol;
+    Pos.Line := FCaretLine;
+    FEditor.CaretXY := Pos;
+    if FTopLine > 0 then
+      FEditor.TopLine := FTopLine;
+    UpdateStatus;
+  finally
+    ReleasePaint;
+  end;
   FView.Visible := False;
-  FailLabel.Visible := False;
-  FEditor.Visible := True;
-  if FCaretLine > LineCount then
-    FCaretLine := LineCount;
-  if FCaretLine < 1 then
-    FCaretLine := 1;
-  Pos.Char := FCaretCol;
-  Pos.Line := FCaretLine;
-  FEditor.CaretXY := Pos;
-  if FTopLine > 0 then
-    FEditor.TopLine := FTopLine;
-  ShowMode;
   FEditor.SetFocus;
-  UpdateStatus;
 end;
 
 procedure TMainForm.ScrollPreviewTo(Line: Integer);
@@ -731,10 +866,15 @@ procedure TMainForm.BeginView;
 begin
   RememberCaret;
   FEditing := False;
-  FEditor.Visible := False;
-  ShowMode;
-  UpdateStatus;
-  RefreshView;
+  HoldPaint;
+  try
+    FEditor.Visible := False;
+    ShowMode;
+    UpdateStatus;
+    RefreshView;
+  finally
+    ReleasePaint;
+  end;
 end;
 
 procedure TMainForm.BeginEdit;
@@ -813,6 +953,11 @@ end;
 procedure TMainForm.ZoomInClick(Sender: TObject);
 begin
   SetZoom(FSettings.ZoomPercent + 10, True);
+end;
+
+procedure TMainForm.ZoomResetClick(Sender: TObject);
+begin
+  SetZoom(100, True);
 end;
 
 procedure TMainForm.ThemeClick(Sender: TObject);
@@ -1709,6 +1854,8 @@ begin
     Action := 4
   else if (Shift = [ssCtrl]) and (Message.CharCode = Ord('N')) then
     Action := 5
+  else if (Shift = [ssCtrl]) and ((Message.CharCode = Ord('0')) or (Message.CharCode = VK_NUMPAD0)) then
+    Action := 10
   else if FEditing then
   begin
     { Find belongs to Edit. In View these keys go on to the page, which has
@@ -1741,6 +1888,7 @@ begin
         7: DoFind(False);
         8: DoFind(True);
         9: CloseFind;
+        10: SetZoom(100, True);
       end;
     end);
 end;

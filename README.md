@@ -44,6 +44,7 @@ NowYouSee.exe notes.md
 | Esc | Close the find bar |
 | Tab / Shift+Tab | Indent / unindent the selected lines |
 | Ctrl+mouse wheel | Zoom the page in View |
+| Ctrl+0 | Zoom back to 100% (or click the percentage) |
 
 Settings are kept in `%APPDATA%\NowYouSee\settings.json`: the theme (`light` or `dark`), the
 zoom, and where the window was. The file is created on first run.

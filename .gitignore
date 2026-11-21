@@ -89,5 +89,8 @@ __recovery/
 /src/delphi/Win32/
 /src/delphi/Win64/
 
+# Compiled from src/delphi/Nys.Icons.rc by every build
+/src/delphi/Nys.Icons.res
+
 # The program keeps the previous version of a file it saves as <name>.bak
 *.bak

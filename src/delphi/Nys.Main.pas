@@ -161,6 +161,7 @@ type
     procedure CaptureWindowSettings;
     procedure PersistSettings;
     procedure ApplyChrome;
+    procedure AssignIcons;
     procedure ApplyEditorColors;
     procedure ShowMode;
     procedure UpdateStatus;
@@ -507,10 +508,13 @@ begin
   LblEnc.Font.Color := FPalette.Muted;
   LblZoom.Font.Color := FPalette.Text;
   LblZoom.Caption := IntToStr(FSettings.ZoomPercent) + '%';
-  if FSettings.Theme = tkDark then
-    BtnTheme.Caption := 'Light'
-  else
-    BtnTheme.Caption := 'Dark';
+  if BtnTheme.IconName = '' then
+  begin
+    if FSettings.Theme = tkDark then
+      BtnTheme.Caption := 'Light'
+    else
+      BtnTheme.Caption := 'Dark';
+  end;
   FindBar.Color := FPalette.Window;
   { the find boxes have the same one-pixel border as the editor }
   FindFrame.Color := FPalette.Border;
@@ -528,6 +532,49 @@ begin
   ShowMode;
   ApplyEditorColors;
   UpdateStatus;
+end;
+
+{ Gives the buttons their icons. A button keeps the caption it has in the
+  form file only when KeepCaption says so, or when its icon is not in the
+  program, so a build without the icons still has readable buttons. }
+procedure TMainForm.AssignIcons;
+
+  procedure Icon(Button: TSpeedButton; const Name: string; Size: Integer;
+    KeepCaption: Boolean = False);
+  begin
+    if not HasIcon(Name) then
+      Exit;
+    Button.IconName := Name;
+    Button.IconSize := Size;
+    if not KeepCaption then
+      Button.Caption := '';
+  end;
+
+begin
+  { the main bar }
+  Icon(BtnView, 'view', 20, True);
+  Icon(BtnEdit, 'edit', 20, True);
+  Icon(BtnNew, 'new', 20);
+  Icon(BtnOpen, 'open', 20);
+  Icon(BtnSave, 'save', 20);
+  Icon(BtnTheme, 'theme', 20);
+  Icon(BtnClose, 'close', 20);
+  { the format bar. Headings, bold, italic and strikethrough stay as
+    letters: they are their own best picture. }
+  Icon(BtnCode, 'code', 18);
+  Icon(BtnLink, 'link', 18);
+  Icon(BtnImage, 'image', 18);
+  Icon(BtnQuote, 'quote', 18);
+  Icon(BtnList, 'list', 18);
+  Icon(BtnNumber, 'number', 18);
+  Icon(BtnTask, 'task', 18);
+  Icon(BtnFence, 'fence', 18);
+  Icon(BtnTable, 'table', 18);
+  Icon(BtnRule, 'rule', 18);
+  { the find bar }
+  Icon(BtnFindPrev, 'prev', 16);
+  Icon(BtnFindNext, 'next', 16);
+  Icon(BtnFindClose, 'close', 16);
 end;
 
 procedure TMainForm.ShowCaretPos;
@@ -1569,6 +1616,7 @@ begin
   ApplySavedWindow;
   CreateViewAndEditor;
   Bar.Top := 0;
+  AssignIcons;
   ApplyChrome;
   DragAcceptFiles(Handle, True);
 

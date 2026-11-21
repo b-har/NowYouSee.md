@@ -7,7 +7,12 @@ unit Nys.Chrome;
   so the form opens in the IDE with no package installed. At runtime every
   speed button on a form that lists this unit after Vcl.Buttons is drawn by
   Paint below: a rounded face with a thin border, like the buttons in
-  TrackMender. }
+  TrackMender.
+
+  A button can show an icon. The icons are the PNG files in the icons
+  folder, compiled into the program by Nys.Icons.rc. Each is one flat shape
+  on a transparent background, and is drawn in the color of the button's
+  text, so the same file serves the light and the dark theme. }
 
 interface
 
@@ -51,11 +56,25 @@ type
   TSpeedButton = class(Vcl.Buttons.TSpeedButton)
   private
     FHot: Boolean;
+    FIconName: string;
+    FIconSize: Integer;
+    procedure SetIconName(const Value: string);
+    procedure SetIconSize(Value: Integer);
     procedure CMMouseEnter(var Message: TMessage); message CM_MOUSEENTER;
     procedure CMMouseLeave(var Message: TMessage); message CM_MOUSELEAVE;
   protected
     procedure Paint; override;
+  public
+    constructor Create(AOwner: TComponent); override;
+    { The icon's name: "save" is the resource ICON_SAVE, from icons\save.png.
+      With a caption as well, the icon is drawn to the left of it. }
+    property IconName: string read FIconName write SetIconName;
+    { Width and height of the icon, in pixels at 96 dpi. }
+    property IconSize: Integer read FIconSize write SetIconSize;
   end;
+
+{ Is there an icon of this name in the program? }
+function HasIcon(const Name: string): Boolean;
 
 function LightPalette: TNysPalette;
 function DarkPalette: TNysPalette;
@@ -67,8 +86,102 @@ var
 implementation
 
 uses
+  Winapi.ActiveX,
+  System.SysUtils,
+  System.Generics.Collections,
   Winapi.GDIPAPI,
   Winapi.GDIPOBJ;
+
+type
+  { A decoded icon. GDI+ reads from the stream for as long as the bitmap
+    lives, so the two are kept together. }
+  TIcon = class
+    Stream: IStream;
+    Bitmap: TGPBitmap;
+    destructor Destroy; override;
+  end;
+
+var
+  Icons: TObjectDictionary<string, TIcon>;
+
+destructor TIcon.Destroy;
+begin
+  Bitmap.Free;
+  Stream := nil;
+  inherited;
+end;
+
+function IconResource(const Name: string): string;
+begin
+  Result := 'ICON_' + UpperCase(Name);
+end;
+
+function HasIcon(const Name: string): Boolean;
+begin
+  Result := (Name <> '') and
+    (FindResource(HInstance, PChar(IconResource(Name)), RT_RCDATA) <> 0);
+end;
+
+{ The icon, decoded once and kept. Nil when there is none of that name. }
+function FindIcon(const Name: string): TGPBitmap;
+var
+  Icon: TIcon;
+  Res: TResourceStream;
+  Mem: TMemoryStream;
+begin
+  Result := nil;
+  if Name = '' then
+    Exit;
+  if Icons = nil then
+    Icons := TObjectDictionary<string, TIcon>.Create([doOwnsValues]);
+  if Icons.TryGetValue(Name, Icon) then
+  begin
+    Result := Icon.Bitmap;
+    Exit;
+  end;
+  if not HasIcon(Name) then
+    Exit;
+  Mem := TMemoryStream.Create;
+  Res := TResourceStream.Create(HInstance, IconResource(Name), RT_RCDATA);
+  try
+    Mem.CopyFrom(Res, 0);
+    Mem.Position := 0;
+  finally
+    Res.Free;
+  end;
+  Icon := TIcon.Create;
+  Icon.Stream := TStreamAdapter.Create(Mem, soOwned);
+  Icon.Bitmap := TGPBitmap.Create(Icon.Stream);
+  Icons.Add(Name, Icon);
+  Result := Icon.Bitmap;
+end;
+
+{ Draws the icon into the square at X, Y in one flat color. The picture
+  gives the shape through its transparency; its own color is ignored. }
+procedure DrawIcon(G: TGPGraphics; Bitmap: TGPBitmap; X, Y, Size: Integer; Color: TColor);
+var
+  Attr: TGPImageAttributes;
+  M: TColorMatrix;
+  C: Cardinal;
+begin
+  C := ColorToRGB(Color);
+  FillChar(M, SizeOf(M), 0);
+  M[3, 3] := 1;                      { transparency as it is }
+  M[4, 0] := GetRValue(C) / 255;     { every pixel gets the one color }
+  M[4, 1] := GetGValue(C) / 255;
+  M[4, 2] := GetBValue(C) / 255;
+  M[4, 4] := 1;
+  Attr := TGPImageAttributes.Create;
+  try
+    Attr.SetColorMatrix(M);
+    G.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+    G.SetPixelOffsetMode(PixelOffsetModeHighQuality);
+    G.DrawImage(Bitmap, MakeRect(X, Y, Size, Size), 0, 0,
+      Integer(Bitmap.GetWidth), Integer(Bitmap.GetHeight), UnitPixel, Attr);
+  finally
+    Attr.Free;
+  end;
+end;
 
 function LightPalette: TNysPalette;
 begin
@@ -142,6 +255,30 @@ begin
   Path.CloseFigure;
 end;
 
+constructor TSpeedButton.Create(AOwner: TComponent);
+begin
+  inherited;
+  FIconSize := 18;
+end;
+
+procedure TSpeedButton.SetIconName(const Value: string);
+begin
+  if Value <> FIconName then
+  begin
+    FIconName := Value;
+    Invalidate;
+  end;
+end;
+
+procedure TSpeedButton.SetIconSize(Value: Integer);
+begin
+  if Value <> FIconSize then
+  begin
+    FIconSize := Value;
+    Invalidate;
+  end;
+end;
+
 procedure TSpeedButton.CMMouseEnter(var Message: TMessage);
 begin
   inherited;
@@ -171,6 +308,8 @@ var
   Face, Edge, Ink: TColor;
   R: TRect;
   Text: string;
+  Icon: TGPBitmap;
+  IconPx, Gap, TextW, Left: Integer;
 begin
   Face := ChromePalette.BtnFace;
   Edge := ChromePalette.BtnBorder;
@@ -202,6 +341,27 @@ begin
     RoundRectPath(Path, 0.5, 0.5, Width - 1, Height - 1, MulDiv(4, CurrentPPI, 96));
     G.FillPath(Brush, Path);
     G.DrawPath(Pen, Path);
+
+    { the icon, alone in the middle or to the left of the caption }
+    Text := Caption;
+    R := ClientRect;
+    Canvas.Font := Font;
+    Icon := FindIcon(FIconName);
+    if Icon <> nil then
+    begin
+      IconPx := MulDiv(FIconSize, CurrentPPI, 96);
+      if Text = '' then
+        Left := (Width - IconPx) div 2
+      else
+      begin
+        Gap := MulDiv(6, CurrentPPI, 96);
+        TextW := Canvas.TextWidth(Text);
+        Left := (Width - IconPx - Gap - TextW) div 2;
+        R.Left := Left + IconPx + Gap;
+        R.Right := R.Left + TextW;
+      end;
+      DrawIcon(G, Icon, Left, (Height - IconPx) div 2, IconPx, Ink);
+    end;
   finally
     Pen.Free;
     Brush.Free;
@@ -209,13 +369,18 @@ begin
     G.Free;
   end;
 
-  Text := Caption;
-  R := ClientRect;
-  Canvas.Font := Font;
-  Canvas.Font.Color := Ink;
-  Canvas.Brush.Style := bsClear;
-  DrawText(Canvas.Handle, PChar(Text), Length(Text), R,
-    DT_CENTER or DT_VCENTER or DT_SINGLELINE or DT_NOPREFIX);
+  if Text <> '' then
+  begin
+    Canvas.Font.Color := Ink;
+    Canvas.Brush.Style := bsClear;
+    DrawText(Canvas.Handle, PChar(Text), Length(Text), R,
+      DT_CENTER or DT_VCENTER or DT_SINGLELINE or DT_NOPREFIX);
+  end;
 end;
+
+initialization
+
+finalization
+  Icons.Free;
 
 end.

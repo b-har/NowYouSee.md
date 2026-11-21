@@ -107,6 +107,9 @@
         <DCCReference Include="..\core\Nys.Render.pas"/>
         <DCCReference Include="Nys.Highlighter.pas"/>
         <DCCReference Include="Nys.Chrome.pas"/>
+        <RcCompile Include="Nys.Icons.rc">
+            <Form>Nys.Icons.res</Form>
+        </RcCompile>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

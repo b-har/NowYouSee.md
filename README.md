@@ -75,6 +75,7 @@ has it. Without it, Edit still works.
 | Path | What it is | License |
 |---|---|---|
 | `src/delphi` | The program: the form, the button drawing, the Markdown highlighter | MIT, ours |
+| `src/delphi/icons` | The toolbar icons: 14 from [Font Awesome 4](https://fontawesome.com/v4/), 5 drawn here | SIL OFL 1.1, and MIT for ours |
 | `src/core` | Settings, the document, the edit commands, Markdown to HTML. No VCL in these units. | MIT, ours |
 | `src/markdown` | [MarkdownProcessor](https://github.com/EtheaDev/MarkdownProcessor) by Ethea S.r.l., an unmodified copy | Apache 2.0 |
 | `tools` | The build and fetch scripts | MIT, ours |

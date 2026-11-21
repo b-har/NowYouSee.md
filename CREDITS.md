@@ -43,6 +43,10 @@ commonmark.js:
 >
 > THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+## Font Awesome
+
+Fourteen of the toolbar icons are PNG renderings of glyphs from Font Awesome 4 by Dave Gandy, https://fontawesome.com/v4/. The font is licensed under the SIL Open Font License 1.1, https://scripts.sil.org/OFL. The files and their Font Awesome names are listed in `src/delphi/icons/README.md`. The other five icons were drawn for this program.
+
 ## SynEdit
 
 The editor control is TurboPack SynEdit. Its files are Mozilla Public License 1.1, or GPL 2.0 or later, at the recipient's choice. NowYouSee.md uses them under the MPL only. Original work copyright 1998 Martin Waldenburg, with later contributors listed in that project. SynEdit is not modified and is not part of this git tree.

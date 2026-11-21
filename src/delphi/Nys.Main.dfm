@@ -37,7 +37,7 @@ object MainForm: TMainForm
     object BtnView: TSpeedButton
       Left = 6
       Top = 6
-      Width = 72
+      Width = 84
       Height = 32
       Hint = 'Show the rendered page (Ctrl+E switches)'
       GroupIndex = 1
@@ -46,9 +46,9 @@ object MainForm: TMainForm
       OnClick = ViewClick
     end
     object BtnEdit: TSpeedButton
-      Left = 80
+      Left = 92
       Top = 6
-      Width = 72
+      Width = 84
       Height = 32
       Hint = 'Edit the Markdown source (Ctrl+E switches)'
       GroupIndex = 1
@@ -56,34 +56,34 @@ object MainForm: TMainForm
       OnClick = EditClick
     end
     object BtnNew: TSpeedButton
-      Left = 170
+      Left = 194
       Top = 6
-      Width = 72
+      Width = 38
       Height = 32
       Hint = 'New, empty document (Ctrl+N)'
       Caption = 'New'
       OnClick = NewClick
     end
     object BtnOpen: TSpeedButton
-      Left = 246
+      Left = 234
       Top = 6
-      Width = 72
+      Width = 38
       Height = 32
       Hint = 'Open a Markdown file (Ctrl+O)'
       Caption = 'Open'
       OnClick = OpenClick
     end
     object BtnSave: TSpeedButton
-      Left = 322
+      Left = 274
       Top = 6
-      Width = 72
+      Width = 38
       Height = 32
       Hint = 'Save (Ctrl+S).  Save as: Ctrl+Shift+S'
       Caption = 'Save'
       OnClick = SaveClick
     end
     object BtnZoomOut: TSpeedButton
-      Left = 412
+      Left = 330
       Top = 6
       Width = 38
       Height = 32
@@ -92,7 +92,7 @@ object MainForm: TMainForm
       OnClick = ZoomOutClick
     end
     object LblZoom: TLabel
-      Left = 452
+      Left = 370
       Top = 6
       Width = 52
       Height = 32
@@ -103,7 +103,7 @@ object MainForm: TMainForm
       Layout = tlCenter
     end
     object BtnZoomIn: TSpeedButton
-      Left = 506
+      Left = 424
       Top = 6
       Width = 38
       Height = 32
@@ -112,18 +112,18 @@ object MainForm: TMainForm
       OnClick = ZoomInClick
     end
     object BtnTheme: TSpeedButton
-      Left = 562
+      Left = 480
       Top = 6
-      Width = 72
+      Width = 38
       Height = 32
-      Hint = 'Switch between light and dark'
+      Hint = 'Switch between the light and the dark theme'
       Caption = 'Dark'
       OnClick = ThemeClick
     end
     object BtnClose: TSpeedButton
-      Left = 1006
+      Left = 1040
       Top = 6
-      Width = 72
+      Width = 38
       Height = 32
       Hint = 'Close NowYouSee.md'
       Anchors = [akTop, akRight]
@@ -148,34 +148,52 @@ object MainForm: TMainForm
       Width = 32
       Height = 26
       Hint = 'Heading 1'
-      Caption = '#'
+      Caption = 'H1'
+      Font.Charset = DEFAULT_CHARSET
+      Font.Color = clWindowText
+      Font.Height = -12
+      Font.Name = 'Segoe UI'
+      Font.Style = [fsBold]
+      ParentFont = False
       OnClick = FormatClick
     end
     object BtnH2: TSpeedButton
       Tag = 1
       Left = 40
       Top = 0
-      Width = 36
+      Width = 32
       Height = 26
       Hint = 'Heading 2'
-      Caption = '##'
+      Caption = 'H2'
+      Font.Charset = DEFAULT_CHARSET
+      Font.Color = clWindowText
+      Font.Height = -12
+      Font.Name = 'Segoe UI'
+      Font.Style = [fsBold]
+      ParentFont = False
       OnClick = FormatClick
     end
     object BtnH3: TSpeedButton
       Tag = 2
-      Left = 78
+      Left = 74
       Top = 0
-      Width = 44
+      Width = 32
       Height = 26
       Hint = 'Heading 3'
-      Caption = '###'
+      Caption = 'H3'
+      Font.Charset = DEFAULT_CHARSET
+      Font.Color = clWindowText
+      Font.Height = -12
+      Font.Name = 'Segoe UI'
+      Font.Style = [fsBold]
+      ParentFont = False
       OnClick = FormatClick
     end
     object BtnBold: TSpeedButton
       Tag = 3
-      Left = 134
+      Left = 118
       Top = 0
-      Width = 30
+      Width = 32
       Height = 26
       Hint = 'Bold'
       Caption = 'B'
@@ -189,9 +207,9 @@ object MainForm: TMainForm
     end
     object BtnItalic: TSpeedButton
       Tag = 4
-      Left = 166
+      Left = 152
       Top = 0
-      Width = 30
+      Width = 32
       Height = 26
       Hint = 'Italic'
       Caption = 'I'
@@ -205,9 +223,9 @@ object MainForm: TMainForm
     end
     object BtnStrike: TSpeedButton
       Tag = 5
-      Left = 198
+      Left = 186
       Top = 0
-      Width = 30
+      Width = 32
       Height = 26
       Hint = 'Strikethrough'
       Caption = 'S'
@@ -221,9 +239,9 @@ object MainForm: TMainForm
     end
     object BtnCode: TSpeedButton
       Tag = 6
-      Left = 230
+      Left = 220
       Top = 0
-      Width = 36
+      Width = 32
       Height = 26
       Hint = 'Inline code'
       Caption = '<>'
@@ -231,9 +249,9 @@ object MainForm: TMainForm
     end
     object BtnLink: TSpeedButton
       Tag = 7
-      Left = 278
+      Left = 264
       Top = 0
-      Width = 48
+      Width = 32
       Height = 26
       Hint = 'Link'
       Caption = 'Link'
@@ -241,9 +259,9 @@ object MainForm: TMainForm
     end
     object BtnImage: TSpeedButton
       Tag = 8
-      Left = 328
+      Left = 298
       Top = 0
-      Width = 44
+      Width = 32
       Height = 26
       Hint = 'Image'
       Caption = 'Img'
@@ -251,9 +269,9 @@ object MainForm: TMainForm
     end
     object BtnQuote: TSpeedButton
       Tag = 9
-      Left = 384
+      Left = 342
       Top = 0
-      Width = 56
+      Width = 32
       Height = 26
       Hint = 'Quote'
       Caption = 'Quote'
@@ -261,9 +279,9 @@ object MainForm: TMainForm
     end
     object BtnList: TSpeedButton
       Tag = 10
-      Left = 442
+      Left = 376
       Top = 0
-      Width = 48
+      Width = 32
       Height = 26
       Hint = 'Bullet list'
       Caption = 'List'
@@ -271,9 +289,9 @@ object MainForm: TMainForm
     end
     object BtnNumber: TSpeedButton
       Tag = 11
-      Left = 492
+      Left = 410
       Top = 0
-      Width = 36
+      Width = 32
       Height = 26
       Hint = 'Numbered list'
       Caption = '1.'
@@ -281,9 +299,9 @@ object MainForm: TMainForm
     end
     object BtnTask: TSpeedButton
       Tag = 12
-      Left = 530
+      Left = 444
       Top = 0
-      Width = 52
+      Width = 32
       Height = 26
       Hint = 'Task'
       Caption = 'Task'
@@ -291,9 +309,9 @@ object MainForm: TMainForm
     end
     object BtnFence: TSpeedButton
       Tag = 13
-      Left = 594
+      Left = 488
       Top = 0
-      Width = 44
+      Width = 32
       Height = 26
       Hint = 'Code fence'
       Caption = '```'
@@ -301,9 +319,9 @@ object MainForm: TMainForm
     end
     object BtnTable: TSpeedButton
       Tag = 14
-      Left = 640
+      Left = 522
       Top = 0
-      Width = 56
+      Width = 32
       Height = 26
       Hint = 'Table'
       Caption = 'Table'
@@ -311,7 +329,7 @@ object MainForm: TMainForm
     end
     object BtnRule: TSpeedButton
       Tag = 15
-      Left = 698
+      Left = 556
       Top = 0
       Width = 32
       Height = 26
@@ -335,23 +353,23 @@ object MainForm: TMainForm
     object BtnFindPrev: TSpeedButton
       Left = 232
       Top = 0
-      Width = 48
+      Width = 32
       Height = 26
       Hint = 'Previous match (Shift+F3)'
       Caption = 'Prev'
       OnClick = FindPrevClick
     end
     object BtnFindNext: TSpeedButton
-      Left = 282
+      Left = 266
       Top = 0
-      Width = 48
+      Width = 32
       Height = 26
       Hint = 'Next match (F3, or Enter in the find box)'
       Caption = 'Next'
       OnClick = FindNextClick
     end
     object BtnFindCase: TSpeedButton
-      Left = 334
+      Left = 302
       Top = 0
       Width = 36
       Height = 26
@@ -361,7 +379,7 @@ object MainForm: TMainForm
       Caption = 'Aa'
     end
     object BtnReplace: TSpeedButton
-      Left = 590
+      Left = 556
       Top = 0
       Width = 64
       Height = 26
@@ -370,7 +388,7 @@ object MainForm: TMainForm
       OnClick = ReplaceClick
     end
     object BtnReplaceAll: TSpeedButton
-      Left = 656
+      Left = 622
       Top = 0
       Width = 40
       Height = 26
@@ -379,9 +397,9 @@ object MainForm: TMainForm
       OnClick = ReplaceAllClick
     end
     object LblFind: TLabel
-      Left = 708
+      Left = 674
       Top = 0
-      Width = 330
+      Width = 360
       Height = 26
       Anchors = [akLeft, akTop, akRight]
       AutoSize = False
@@ -439,7 +457,7 @@ object MainForm: TMainForm
       end
     end
     object ReplaceFrame: TPanel
-      Left = 382
+      Left = 350
       Top = 1
       Width = 202
       Height = 24

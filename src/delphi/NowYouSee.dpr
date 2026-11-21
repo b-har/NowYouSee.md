@@ -1,5 +1,7 @@
 program NowYouSee;
 
+{$R 'Nys.Icons.res' 'Nys.Icons.rc'}
+
 uses
   Vcl.Forms,
   Nys.Main in 'Nys.Main.pas' {MainForm},

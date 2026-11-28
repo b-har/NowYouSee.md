@@ -72,6 +72,7 @@ Find and replace, and the dark theme:
 | Ctrl+Shift+S | Save as |
 | Ctrl+F or Ctrl+H | Find and replace, in Edit |
 | Ctrl+B / Ctrl+I | Bold / italic, in Edit |
+| Ctrl+Z / Ctrl+Y | Undo / redo, in Edit |
 | F1 | The built-in guide |
 | F3 / Shift+F3 | Next / previous match |
 | Esc | Close the find bar |
@@ -110,7 +111,7 @@ has it. Without it, Edit still works.
 | Path | What it is | License |
 |---|---|---|
 | `src/delphi` | The program: the form, the button drawing, the Markdown highlighter | MIT, ours |
-| `src/delphi/icons` | The toolbar icons: 19 from [Font Awesome 4](https://fontawesome.com/v4/), 5 drawn here | SIL OFL 1.1, and MIT for ours |
+| `src/delphi/icons` | The toolbar icons: 19 from [Font Awesome 4](https://fontawesome.com/v4/), 7 drawn here | SIL OFL 1.1, and MIT for ours |
 | `src/core` | Settings, the document, the edit commands, Markdown to HTML, the colors for code. No VCL in these units. | MIT, ours |
 | `docs` | The sample page, which is also the built-in guide, and the pictures in this file | MIT, ours |
 | `src/markdown` | [MarkdownProcessor](https://github.com/EtheaDev/MarkdownProcessor) by Ethea S.r.l., an unmodified copy | Apache 2.0 |

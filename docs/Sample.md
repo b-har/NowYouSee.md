@@ -21,6 +21,7 @@ opens as an untitled copy, so you can change it freely.
 | Ctrl+F | Find and replace, in Edit. In View, the page's own find |
 | F3 / Shift+F3 | Next / previous match |
 | Ctrl+B / Ctrl+I | Bold / italic, in Edit |
+| Ctrl+Z / Ctrl+Y | Undo / redo, in Edit |
 | Ctrl+0 | Zoom back to 100% |
 | Ctrl+mouse wheel | Zoom the page, in View |
 | F1 | This guide |

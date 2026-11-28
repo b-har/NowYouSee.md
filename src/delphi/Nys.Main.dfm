@@ -208,8 +208,28 @@ object MainForm: TMainForm
     ParentBackground = False
     ParentDoubleBuffered = False
     TabOrder = 1
-    object BtnH1: TSpeedButton
+    object BtnUndo: TSpeedButton
       Left = 0
+      Top = 0
+      Width = 32
+      Height = 24
+      Hint = 'Undo (Ctrl+Z)'
+      Caption = 'Undo'
+      Enabled = False
+      OnClick = UndoClick
+    end
+    object BtnRedo: TSpeedButton
+      Left = 40
+      Top = 0
+      Width = 32
+      Height = 24
+      Hint = 'Redo (Ctrl+Y)'
+      Caption = 'Redo'
+      Enabled = False
+      OnClick = RedoClick
+    end
+    object BtnH1: TSpeedButton
+      Left = 88
       Top = 0
       Width = 32
       Height = 24
@@ -225,7 +245,7 @@ object MainForm: TMainForm
     end
     object BtnH2: TSpeedButton
       Tag = 1
-      Left = 40
+      Left = 128
       Top = 0
       Width = 32
       Height = 24
@@ -241,7 +261,7 @@ object MainForm: TMainForm
     end
     object BtnH3: TSpeedButton
       Tag = 2
-      Left = 80
+      Left = 168
       Top = 0
       Width = 32
       Height = 24
@@ -257,7 +277,7 @@ object MainForm: TMainForm
     end
     object BtnBold: TSpeedButton
       Tag = 3
-      Left = 128
+      Left = 216
       Top = 0
       Width = 32
       Height = 24
@@ -273,7 +293,7 @@ object MainForm: TMainForm
     end
     object BtnItalic: TSpeedButton
       Tag = 4
-      Left = 168
+      Left = 256
       Top = 0
       Width = 32
       Height = 24
@@ -289,7 +309,7 @@ object MainForm: TMainForm
     end
     object BtnStrike: TSpeedButton
       Tag = 5
-      Left = 208
+      Left = 296
       Top = 0
       Width = 32
       Height = 24
@@ -305,7 +325,7 @@ object MainForm: TMainForm
     end
     object BtnCode: TSpeedButton
       Tag = 6
-      Left = 248
+      Left = 336
       Top = 0
       Width = 32
       Height = 24
@@ -315,7 +335,7 @@ object MainForm: TMainForm
     end
     object BtnLink: TSpeedButton
       Tag = 7
-      Left = 296
+      Left = 384
       Top = 0
       Width = 32
       Height = 24
@@ -325,7 +345,7 @@ object MainForm: TMainForm
     end
     object BtnImage: TSpeedButton
       Tag = 8
-      Left = 336
+      Left = 424
       Top = 0
       Width = 32
       Height = 24
@@ -335,7 +355,7 @@ object MainForm: TMainForm
     end
     object BtnQuote: TSpeedButton
       Tag = 9
-      Left = 384
+      Left = 472
       Top = 0
       Width = 32
       Height = 24
@@ -345,7 +365,7 @@ object MainForm: TMainForm
     end
     object BtnList: TSpeedButton
       Tag = 10
-      Left = 424
+      Left = 512
       Top = 0
       Width = 32
       Height = 24
@@ -355,7 +375,7 @@ object MainForm: TMainForm
     end
     object BtnNumber: TSpeedButton
       Tag = 11
-      Left = 464
+      Left = 552
       Top = 0
       Width = 32
       Height = 24
@@ -365,7 +385,7 @@ object MainForm: TMainForm
     end
     object BtnTask: TSpeedButton
       Tag = 12
-      Left = 504
+      Left = 592
       Top = 0
       Width = 32
       Height = 24
@@ -375,7 +395,7 @@ object MainForm: TMainForm
     end
     object BtnFence: TSpeedButton
       Tag = 13
-      Left = 552
+      Left = 640
       Top = 0
       Width = 32
       Height = 24
@@ -385,7 +405,7 @@ object MainForm: TMainForm
     end
     object BtnTable: TSpeedButton
       Tag = 14
-      Left = 592
+      Left = 680
       Top = 0
       Width = 32
       Height = 24
@@ -395,7 +415,7 @@ object MainForm: TMainForm
     end
     object BtnRule: TSpeedButton
       Tag = 15
-      Left = 632
+      Left = 720
       Top = 0
       Width = 32
       Height = 24
@@ -513,7 +533,6 @@ object MainForm: TMainForm
           Width = 204
           Height = 17
           Margins.Left = 6
-          Margins.Top = 3
           Margins.Right = 4
           Margins.Bottom = 2
           Align = alClient
@@ -554,7 +573,6 @@ object MainForm: TMainForm
           Width = 204
           Height = 17
           Margins.Left = 6
-          Margins.Top = 3
           Margins.Right = 4
           Margins.Bottom = 2
           Align = alClient
@@ -579,17 +597,13 @@ object MainForm: TMainForm
     Margins.Bottom = 0
     Align = alBottom
     BevelOuter = bvNone
-    Padding.Left = 1
-    Padding.Top = 1
-    Padding.Right = 1
-    Padding.Bottom = 1
     ParentBackground = False
     TabOrder = 3
     object StatusPanel: TPanel
-      Left = 1
-      Top = 1
-      Width = 1082
-      Height = 26
+      Left = 0
+      Top = 0
+      Width = 1084
+      Height = 28
       Align = alClient
       BevelOuter = bvNone
       ParentBackground = False
@@ -599,7 +613,7 @@ object MainForm: TMainForm
         Left = 10
         Top = 0
         Width = 772
-        Height = 26
+        Height = 28
         Margins.Left = 10
         Margins.Top = 0
         Margins.Right = 10
@@ -623,7 +637,7 @@ object MainForm: TMainForm
         Left = 792
         Top = 0
         Width = 70
-        Height = 26
+        Height = 28
         Margins.Left = 0
         Margins.Top = 0
         Margins.Right = 10
@@ -639,7 +653,7 @@ object MainForm: TMainForm
         Left = 872
         Top = 0
         Width = 70
-        Height = 26
+        Height = 28
         Hint = 'How the file is stored. Save keeps it.'
         Margins.Left = 0
         Margins.Top = 0
@@ -657,7 +671,7 @@ object MainForm: TMainForm
         Left = 952
         Top = 0
         Width = 120
-        Height = 26
+        Height = 28
         Margins.Left = 0
         Margins.Top = 0
         Margins.Right = 10
@@ -674,9 +688,9 @@ object MainForm: TMainForm
   object Host: TPanel
     AlignWithMargins = True
     Left = 8
-    Top = 72
+    Top = 104
     Width = 1084
-    Height = 684
+    Height = 652
     Margins.Left = 0
     Margins.Top = 0
     Margins.Right = 0
@@ -695,7 +709,7 @@ object MainForm: TMainForm
       Left = 1
       Top = 1
       Width = 1082
-      Height = 618
+      Height = 650
       Align = alClient
       Alignment = taCenter
       AutoSize = False
@@ -706,7 +720,7 @@ object MainForm: TMainForm
       Layout = tlCenter
       Visible = False
       WordWrap = True
-      ExplicitHeight = 662
+      ExplicitTop = -1
     end
   end
   object OpenDialog: TOpenDialog

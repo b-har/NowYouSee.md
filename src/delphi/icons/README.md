@@ -44,3 +44,5 @@ Drawn for this program, MIT like the rest of it, in the same weight as the other
 | `number.png` | Numbered list |
 | `table.png` | Table |
 | `rule.png` | Horizontal rule |
+| `undo.png` | Undo |
+| `redo.png` | Redo |

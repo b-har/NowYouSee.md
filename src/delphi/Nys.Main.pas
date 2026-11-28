@@ -71,6 +71,8 @@ type
     BtnFence: TSpeedButton;
     BtnTable: TSpeedButton;
     BtnRule: TSpeedButton;
+    BtnUndo: TSpeedButton;
+    BtnRedo: TSpeedButton;
     FindBar: TPanel;
     FindFrame: TPanel;
     FindFill: TPanel;
@@ -115,6 +117,8 @@ type
     procedure HelpClick(Sender: TObject);
     procedure CloseClick(Sender: TObject);
     procedure FormatClick(Sender: TObject);
+    procedure UndoClick(Sender: TObject);
+    procedure RedoClick(Sender: TObject);
     procedure NewClick(Sender: TObject);
     procedure FindNextClick(Sender: TObject);
     procedure FindPrevClick(Sender: TObject);
@@ -147,6 +151,7 @@ type
     FViewTop: Integer;
     { redraws the page, and the outline, a moment after the last key }
     FLive: TTimer;
+    FLiveSince: Cardinal;
     FSync: TTimer;
     FOutline: TListBox;
     FHeadings: TNysHeadings;
@@ -208,6 +213,7 @@ type
     procedure HostResize(Sender: TObject);
     procedure SplitterMoved(Sender: TObject);
     procedure LiveTick(Sender: TObject);
+    procedure ScheduleLive;
     procedure SyncTick(Sender: TObject);
     procedure SyncTarget(out Line: Integer; out AtEnd: Boolean);
     procedure SyncPreview(Line: Integer; AtEnd: Boolean);
@@ -229,6 +235,7 @@ type
     procedure HoldPaint;
     procedure PaintBarTo(Panel: TPanel; DC: HDC; X, Y: Integer);
     procedure PaintUnderView;
+    procedure PaintUnderPage;
     procedure ReleasePaint;
     procedure UpdateStatus;
     procedure ShowCaretPos;
@@ -279,6 +286,7 @@ uses
   Winapi.UxTheme,
   SynEditTextBuffer,
   SynEditSearch,
+  SynEditKeyCmds,
   Winapi.ActiveX,
   Winapi.EdgeUtils,
   System.Win.Registry,
@@ -429,6 +437,7 @@ end;
 procedure TMainForm.CreateViewAndEditor;
 var
   Loader: string;
+  Key: Integer;
 begin
   FEditor := TSynEdit.Create(Self);
   FEditor.Parent := Host;
@@ -453,6 +462,11 @@ begin
   FEditor.OnStatusChange := EditorStatus;
   FEditor.BorderStyle := bsNone;
   FEditor.SearchEngine := TSynEditSearch.Create(Self);
+  { Ctrl+Y is redo, as everywhere else in Windows. The editor's own meaning
+    for it is "delete the line". Ctrl+Shift+Z stays redo as well. }
+  Key := FEditor.Keystrokes.FindCommand(ecDeleteLine);
+  if Key >= 0 then
+    FEditor.Keystrokes[Key].Command := ecRedo;
 
   { between the editor and the page, in Split }
   FSplitter := TSplitter.Create(Self);
@@ -1099,12 +1113,12 @@ begin
   Font.Color := FPalette.Text;
   Bar.Color := FPalette.Window;
   EditBar.Color := FPalette.Window;
-  { Host and StatusFrame are one pixel larger than what they hold, so their
-    own color shows as the border. }
+  { Host is one pixel larger than what it holds, so its own color shows as
+    the border. The status bar has none. }
   Host.Color := FPalette.Border;
   FailLabel.Color := FPalette.Editor;
   FailLabel.Font.Color := FPalette.Muted;
-  StatusFrame.Color := FPalette.Border;
+  StatusFrame.Color := FPalette.Panel;
   StatusPanel.Color := FPalette.Panel;
   LblPath.Font.Color := FPalette.Text;
   LblPos.Font.Color := FPalette.Text;
@@ -1191,6 +1205,8 @@ begin
   Icon(BtnFence, 'fence', 16);
   Icon(BtnTable, 'table', 16);
   Icon(BtnRule, 'rule', 16);
+  Icon(BtnUndo, 'undo', 16);
+  Icon(BtnRedo, 'redo', 16);
   { the find bar }
   Icon(BtnFindPrev, 'prev', 16);
   Icon(BtnFindNext, 'next', 16);
@@ -1241,6 +1257,10 @@ begin
     BtnSave.Font.Color := FPalette.Text;
     Caption := Title;
   end;
+  if BtnUndo.Enabled <> FEditor.CanUndo then
+    BtnUndo.Enabled := FEditor.CanUndo;
+  if BtnRedo.Enabled <> FEditor.CanRedo then
+    BtnRedo.Enabled := FEditor.CanRedo;
   ShowCaretPos;
   UpdateNavButtons;
 end;
@@ -1250,18 +1270,38 @@ begin
   if FLoading then
     Exit;
   UpdateStatus;
-  { the page in Split and the outline follow, once the typing pauses }
-  if FSplit or FSettings.ShowOutline then
+  ScheduleLive;
+end;
+
+{ The page in Split and the outline follow the text once the changes pause.
+  When they do not pause, as with a key held down, they follow about once a
+  second all the same. That one is done here and now: a timer does not fire
+  while keys are still waiting. }
+procedure TMainForm.ScheduleLive;
+begin
+  if not (FSplit or FSettings.ShowOutline) then
+    Exit;
+  if not FLive.Enabled then
+    FLiveSince := GetTickCount
+  else if Cardinal(GetTickCount - FLiveSince) >= Cardinal(Max(1000, Integer(FLive.Interval) * 2)) then
   begin
-    FLive.Enabled := False;
-    FLive.Enabled := True;
+    LiveTick(nil);
+    Exit;
   end;
+  FLive.Enabled := False;
+  FLive.Enabled := True;
 end;
 
 procedure TMainForm.EditorStatus(Sender: TObject; Changes: TSynStatusChanges);
 begin
   if FLoading or not FEditing then
     Exit;
+  { back to the saved text, or away from it: undo and redo do this }
+  if scModified in Changes then
+  begin
+    UpdateStatus;
+    ScheduleLive;
+  end;
   if (scCaretX in Changes) or (scCaretY in Changes) then
   begin
     ShowCaretPos;
@@ -1385,6 +1425,29 @@ begin
   end;
 end;
 
+{ Split to Edit: the page and the bar beside it are about to go, and the
+  editor takes their place. Paints that place in the editor's color first,
+  so nothing unpainted shows when the page goes. }
+procedure TMainForm.PaintUnderPage;
+var
+  DC: HDC;
+  Brush: HBRUSH;
+begin
+  if not (HandleAllocated and FView.Visible and FSplitter.Visible) then
+    Exit;
+  DC := GetDCEx(Handle, 0, DCX_CACHE);
+  if DC = 0 then
+    Exit;
+  try
+    Brush := CreateSolidBrush(ColorToRGB(FPalette.Editor));
+    FillRect(DC, Rect(Host.Left + FSplitter.Left, Host.Top + 1,
+      Host.Left + Host.Width - 1, Host.Top + Host.Height - 1), Brush);
+    DeleteObject(Brush);
+  finally
+    ReleaseDC(Handle, DC);
+  end;
+end;
+
 { The order matters. The bars and the editor are laid out and painted while
   the page is still there, and the page goes last, so what it uncovers is
   already finished. }
@@ -1392,9 +1455,10 @@ procedure TMainForm.ShowEditor;
 var
   Pos: TBufferCoord;
 begin
-  FEditing := True;
-  if FView.Visible then
+  { only when the page is about to go: in Split it stays where it is }
+  if FView.Visible and not (FEditing and FSplit) then
     PaintUnderView;
+  FEditing := True;
   HoldPaint;
   try
     FailLabel.Visible := False;
@@ -1542,10 +1606,10 @@ begin
     if FSplit = Split then
       Exit;
     FSplit := Split;
+    if not FSplit then
+      PaintUnderPage;
     HoldPaint;
     try
-      if not FSplit then
-        FView.Visible := False;
       LayoutHost;
       ShowMode;
       UpdateStatus;
@@ -1553,6 +1617,13 @@ begin
         RefreshView;
     finally
       ReleasePaint;
+    end;
+    if not FSplit then
+    begin
+      { the page goes last, and the editor is drawn again where it was }
+      FView.Visible := False;
+      RedrawWindow(Host.Handle, nil, 0, RDW_INVALIDATE or RDW_ERASE or RDW_FRAME or
+        RDW_ALLCHILDREN or RDW_UPDATENOW);
     end;
     FEditor.SetFocus;
     Exit;
@@ -2242,6 +2313,18 @@ begin
       FEditor.SetCaretAndSelection(BufferCoord(Length(FEditor.Lines[Line - 1]) + 1, Line),
         BufferCoord(1, Line), BufferCoord(Length(FEditor.Lines[Line - 1]) + 1, Line));
   end;
+  FEditor.SetFocus;
+end;
+
+procedure TMainForm.UndoClick(Sender: TObject);
+begin
+  FEditor.Undo;
+  FEditor.SetFocus;
+end;
+
+procedure TMainForm.RedoClick(Sender: TObject);
+begin
+  FEditor.Redo;
   FEditor.SetFocus;
 end;
 

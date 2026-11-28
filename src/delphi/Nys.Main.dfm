@@ -6,7 +6,7 @@ object MainForm: TMainForm
   ClientWidth = 1100
   Color = clBtnFace
   Constraints.MinHeight = 360
-  Constraints.MinWidth = 800
+  Constraints.MinWidth = 896
   DoubleBuffered = True
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -59,8 +59,36 @@ object MainForm: TMainForm
       Caption = 'Edit'
       OnClick = EditClick
     end
+    object BtnSplit: TSpeedButton
+      Left = 192
+      Top = 0
+      Width = 88
+      Height = 24
+      Hint = 'Edit on the left, the page on the right (Ctrl+Shift+E)'
+      GroupIndex = 1
+      Caption = 'Split'
+      OnClick = SplitClick
+    end
+    object BtnBack: TSpeedButton
+      Left = 296
+      Top = 0
+      Width = 32
+      Height = 24
+      Hint = 'Back to the file before this one (Alt+Left)'
+      Caption = '<'
+      OnClick = BackClick
+    end
+    object BtnForward: TSpeedButton
+      Left = 336
+      Top = 0
+      Width = 32
+      Height = 24
+      Hint = 'Forward again (Alt+Right)'
+      Caption = '>'
+      OnClick = ForwardClick
+    end
     object BtnNew: TSpeedButton
-      Left = 200
+      Left = 384
       Top = 0
       Width = 32
       Height = 24
@@ -69,7 +97,7 @@ object MainForm: TMainForm
       OnClick = NewClick
     end
     object BtnOpen: TSpeedButton
-      Left = 240
+      Left = 424
       Top = 0
       Width = 32
       Height = 24
@@ -77,8 +105,17 @@ object MainForm: TMainForm
       Caption = 'Open'
       OnClick = OpenClick
     end
+    object BtnRecent: TSpeedButton
+      Left = 464
+      Top = 0
+      Width = 32
+      Height = 24
+      Hint = 'Files opened recently'
+      Caption = '...'
+      OnClick = RecentClick
+    end
     object BtnSave: TSpeedButton
-      Left = 280
+      Left = 504
       Top = 0
       Width = 32
       Height = 24
@@ -86,17 +123,28 @@ object MainForm: TMainForm
       Caption = 'Save'
       OnClick = SaveClick
     end
-    object BtnZoomOut: TSpeedButton
-      Left = 328
+    object BtnOutline: TSpeedButton
+      Left = 552
       Top = 0
       Width = 32
       Height = 24
-      Hint = 'Zoom out'
+      Hint = 'Outline: the headings, down the side (Ctrl+Shift+O)'
+      AllowAllUp = True
+      GroupIndex = 3
+      Caption = 'Outline'
+      OnClick = OutlineClick
+    end
+    object BtnZoomOut: TSpeedButton
+      Left = 600
+      Top = 0
+      Width = 32
+      Height = 24
+      Hint = 'Smaller text'
       Caption = '-'
       OnClick = ZoomOutClick
     end
     object BtnZoom: TSpeedButton
-      Left = 368
+      Left = 640
       Top = 0
       Width = 48
       Height = 24
@@ -105,22 +153,38 @@ object MainForm: TMainForm
       OnClick = ZoomResetClick
     end
     object BtnZoomIn: TSpeedButton
-      Left = 424
+      Left = 696
       Top = 0
       Width = 32
       Height = 24
-      Hint = 'Zoom in'
+      Hint = 'Larger text (also Ctrl+mouse wheel in View)'
       Caption = '+'
       OnClick = ZoomInClick
     end
     object BtnTheme: TSpeedButton
-      Left = 472
+      Left = 744
       Top = 0
       Width = 32
       Height = 24
       Hint = 'Switch between the light and the dark theme'
       Caption = 'Dark'
       OnClick = ThemeClick
+    end
+    object BtnHelp: TSpeedButton
+      Left = 1012
+      Top = 0
+      Width = 32
+      Height = 24
+      Hint = 'Guide: what Markdown is shown, and the keys (F1)'
+      Anchors = [akTop, akRight]
+      Caption = '?'
+      Font.Charset = DEFAULT_CHARSET
+      Font.Color = clWindowText
+      Font.Height = -12
+      Font.Name = 'Segoe UI'
+      Font.Style = [fsBold]
+      ParentFont = False
+      OnClick = HelpClick
     end
     object BtnClose: TSpeedButton
       Left = 1052
@@ -149,7 +213,7 @@ object MainForm: TMainForm
       Top = 0
       Width = 32
       Height = 24
-      Hint = 'Heading 1'
+      Hint = 'Heading 1: marks the line with #'
       Caption = 'H1'
       Font.Charset = DEFAULT_CHARSET
       Font.Color = clWindowText
@@ -165,7 +229,7 @@ object MainForm: TMainForm
       Top = 0
       Width = 32
       Height = 24
-      Hint = 'Heading 2'
+      Hint = 'Heading 2: marks the line with ##'
       Caption = 'H2'
       Font.Charset = DEFAULT_CHARSET
       Font.Color = clWindowText
@@ -181,7 +245,7 @@ object MainForm: TMainForm
       Top = 0
       Width = 32
       Height = 24
-      Hint = 'Heading 3'
+      Hint = 'Heading 3: marks the line with ###'
       Caption = 'H3'
       Font.Charset = DEFAULT_CHARSET
       Font.Color = clWindowText
@@ -197,7 +261,7 @@ object MainForm: TMainForm
       Top = 0
       Width = 32
       Height = 24
-      Hint = 'Bold'
+      Hint = 'Bold (Ctrl+B)'
       Caption = 'B'
       Font.Charset = DEFAULT_CHARSET
       Font.Color = clWindowText
@@ -213,7 +277,7 @@ object MainForm: TMainForm
       Top = 0
       Width = 32
       Height = 24
-      Hint = 'Italic'
+      Hint = 'Italic (Ctrl+I)'
       Caption = 'I'
       Font.Charset = DEFAULT_CHARSET
       Font.Color = clWindowText
@@ -255,7 +319,7 @@ object MainForm: TMainForm
       Top = 0
       Width = 32
       Height = 24
-      Hint = 'Link'
+      Hint = 'Link: the selection becomes the link text'
       Caption = 'Link'
       OnClick = FormatClick
     end
@@ -265,7 +329,7 @@ object MainForm: TMainForm
       Top = 0
       Width = 32
       Height = 24
-      Hint = 'Image'
+      Hint = 'Image: the selection becomes its description'
       Caption = 'Img'
       OnClick = FormatClick
     end
@@ -275,7 +339,7 @@ object MainForm: TMainForm
       Top = 0
       Width = 32
       Height = 24
-      Hint = 'Quote'
+      Hint = 'Quote: marks the selected lines with >'
       Caption = 'Quote'
       OnClick = FormatClick
     end
@@ -305,7 +369,7 @@ object MainForm: TMainForm
       Top = 0
       Width = 32
       Height = 24
-      Hint = 'Task'
+      Hint = 'Task list: a line with a box to tick'
       Caption = 'Task'
       OnClick = FormatClick
     end
@@ -315,7 +379,7 @@ object MainForm: TMainForm
       Top = 0
       Width = 32
       Height = 24
-      Hint = 'Code fence'
+      Hint = 'Code block: puts the selection between ``` lines'
       Caption = '```'
       OnClick = FormatClick
     end
@@ -325,7 +389,7 @@ object MainForm: TMainForm
       Top = 0
       Width = 32
       Height = 24
-      Hint = 'Table'
+      Hint = 'Table: inserts an empty two-column table'
       Caption = 'Table'
       OnClick = FormatClick
     end
@@ -335,7 +399,7 @@ object MainForm: TMainForm
       Top = 0
       Width = 32
       Height = 24
-      Hint = 'Horizontal rule'
+      Hint = 'Rule: a line across the page'
       Caption = #8212
       OnClick = FormatClick
     end

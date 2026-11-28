@@ -22,12 +22,14 @@ uses
   Vcl.StdCtrls,
   Vcl.Buttons,
   Vcl.ComCtrls,
+  Vcl.Menus,
   Vcl.Edge,
   SynEdit,
   SynEditTypes,
   Nys.Settings,
   Nys.Document,
   Nys.Highlighter,
+  Nys.Render,
   Nys.Chrome;
 
 const
@@ -38,11 +40,17 @@ type
     Bar: TPanel;
     BtnView: TSpeedButton;
     BtnEdit: TSpeedButton;
+    BtnSplit: TSpeedButton;
+    BtnBack: TSpeedButton;
+    BtnForward: TSpeedButton;
+    BtnRecent: TSpeedButton;
+    BtnOutline: TSpeedButton;
     BtnNew: TSpeedButton;
     BtnOpen: TSpeedButton;
     BtnSave: TSpeedButton;
     BtnZoomOut: TSpeedButton;
     BtnZoom: TSpeedButton;
+    BtnHelp: TSpeedButton;
     BtnZoomIn: TSpeedButton;
     BtnTheme: TSpeedButton;
     BtnClose: TSpeedButton;
@@ -93,12 +101,18 @@ type
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure ViewClick(Sender: TObject);
     procedure EditClick(Sender: TObject);
+    procedure SplitClick(Sender: TObject);
+    procedure BackClick(Sender: TObject);
+    procedure ForwardClick(Sender: TObject);
+    procedure RecentClick(Sender: TObject);
+    procedure OutlineClick(Sender: TObject);
     procedure OpenClick(Sender: TObject);
     procedure SaveClick(Sender: TObject);
     procedure ThemeClick(Sender: TObject);
     procedure ZoomOutClick(Sender: TObject);
     procedure ZoomInClick(Sender: TObject);
     procedure ZoomResetClick(Sender: TObject);
+    procedure HelpClick(Sender: TObject);
     procedure CloseClick(Sender: TObject);
     procedure FormatClick(Sender: TObject);
     procedure NewClick(Sender: TObject);
@@ -116,7 +130,31 @@ type
     FHighlighter: TNysMarkdownSyn;
     FDoc: TNysDocument;
     FSettings: TNysSettings;
+    { FEditing: the editor is showing, alone (Edit) or beside the page
+      (Split, FSplit as well). Neither: View. }
     FEditing: Boolean;
+    FSplit: Boolean;
+    FSplitter: TSplitter;
+    FSplitRatio: Double;
+    FInLayout: Boolean;
+    { the page as it is in the browser: for which file and theme it was
+      loaded, and whether it has finished loading }
+    FPageKey: string;
+    FPageReady: Boolean;
+    FNavigating: Boolean;
+    FKeepViewPlace: Boolean;
+    { the first line the page shows, as the page last reported it }
+    FViewTop: Integer;
+    { redraws the page, and the outline, a moment after the last key }
+    FLive: TTimer;
+    FSync: TTimer;
+    FOutline: TListBox;
+    FHeadings: TNysHeadings;
+    { the files visited, for Back and Forward. Objects hold the line each
+      was left at. }
+    FHistory: TStringList;
+    FHistPos: Integer;
+    FRecentMenu: TPopupMenu;
     FLoading: Boolean;
     FWebReady: Boolean;
     FWebFailed: Boolean;
@@ -166,6 +204,28 @@ type
     procedure AssignIcons;
     procedure ApplyEditorColors;
     procedure ShowMode;
+    procedure LayoutHost;
+    procedure HostResize(Sender: TObject);
+    procedure SplitterMoved(Sender: TObject);
+    procedure LiveTick(Sender: TObject);
+    procedure SyncTick(Sender: TObject);
+    procedure SyncTarget(out Line: Integer; out AtEnd: Boolean);
+    procedure SyncPreview(Line: Integer; AtEnd: Boolean);
+    procedure PostBody(const Html: string; Line: Integer; AtEnd: Boolean);
+    procedure WebMessage(Sender: TCustomEdgeBrowser; Args: TWebMessageReceivedEventArgs);
+    procedure UpdateOutline;
+    procedure MarkOutlinePlace;
+    procedure OutlineItemClick(Sender: TObject);
+    procedure OutlineDraw(Control: TWinControl; Index: Integer; Rect: TRect; State: TOwnerDrawState);
+    procedure ToggleOutline;
+    procedure OpenFile(const Path: string);
+    function InHistory: Boolean;
+    procedure LeavePlace;
+    procedure GoHistory(Delta: Integer);
+    procedure UpdateNavButtons;
+    procedure RecentItemClick(Sender: TObject);
+    procedure RecentClearClick(Sender: TObject);
+    procedure ShowGuide;
     procedure HoldPaint;
     procedure PaintBarTo(Panel: TPanel; DC: HDC; X, Y: Integer);
     procedure PaintUnderView;
@@ -180,19 +240,22 @@ type
     procedure WebNavStarting(Sender: TCustomEdgeBrowser; Args: TNavigationStartingEventArgs);
     procedure WebZoomChanged(Sender: TCustomEdgeBrowser; AZoomFactor: Double);
     procedure ShowEditor;
-    procedure BeginEdit;
+    procedure BeginEdit(Split: Boolean);
     procedure BeginView;
     procedure RefreshView;
     procedure ScrollPreviewTo(Line: Integer);
     procedure SetZoom(Percent: Integer; Persist: Boolean);
-    procedure LoadFile(const Path: string; KeepPlace: Boolean = False);
+    procedure LoadFile(const Path: string; KeepPlace: Boolean = False; AtLine: Integer = 1);
     procedure OpenLinkedFile(const Path: string);
     procedure SaveTo(const Path: string);
     function SaveAs: Boolean;
     procedure ToggleMode;
+    procedure ToggleSplit;
     function ConfirmDiscard: Boolean;
     procedure RememberCaret;
     function LineCount: Integer;
+    function TopTextLine: Integer;
+    procedure SetTopTextLine(Line: Integer);
     procedure PrefixSelection(const Prefix: string);
     procedure ReplaceSelection(const Text: string; CaretBack: Integer);
     procedure WMDropFiles(var Msg: TWMDropFiles); message WM_DROPFILES;
@@ -219,8 +282,9 @@ uses
   Winapi.ActiveX,
   Winapi.EdgeUtils,
   System.Win.Registry,
-  Nys.EditCommands,
-  Nys.Render;
+  System.Math,
+  System.Types,
+  Nys.EditCommands;
 
 function WindowsAppsUseDark: Boolean;
 var
@@ -390,6 +454,46 @@ begin
   FEditor.BorderStyle := bsNone;
   FEditor.SearchEngine := TSynEditSearch.Create(Self);
 
+  { between the editor and the page, in Split }
+  FSplitter := TSplitter.Create(Self);
+  FSplitter.Parent := Host;
+  FSplitter.Align := alLeft;
+  FSplitter.Width := 6;
+  FSplitter.MinSize := 200;
+  FSplitter.AutoSnap := False;
+  FSplitter.ResizeStyle := rsUpdate;
+  FSplitter.Visible := False;
+  FSplitter.OnMoved := SplitterMoved;
+  FSplitRatio := 0.5;
+  Host.OnResize := HostResize;
+
+  { the outline: the headings of the document, down the left side. The
+    margin leaves one pixel of the host showing, as the line beside it. }
+  FOutline := TListBox.Create(Self);
+  FOutline.Parent := Host;
+  FOutline.Align := alLeft;
+  FOutline.AlignWithMargins := True;
+  FOutline.Margins.SetBounds(0, 0, 1, 0);
+  FOutline.Width := 239;
+  FOutline.BorderStyle := bsNone;
+  FOutline.Style := lbOwnerDrawFixed;
+  FOutline.ItemHeight := MulDiv(24, CurrentPPI, 96);
+  FOutline.StyleElements := [];
+  FOutline.TabStop := False;
+  FOutline.Visible := False;
+  FOutline.OnDrawItem := OutlineDraw;
+  FOutline.OnClick := OutlineItemClick;
+
+  FLive := TTimer.Create(Self);
+  FLive.Enabled := False;
+  FLive.Interval := 350;
+  FLive.OnTimer := LiveTick;
+  FSync := TTimer.Create(Self);
+  FSync.Enabled := False;
+  FSync.Interval := 30;
+  FSync.OnTimer := SyncTick;
+  FRecentMenu := TPopupMenu.Create(Self);
+
   FView := TEdgeBrowser.Create(Self);
   FView.Parent := Host;
   FView.Align := alClient;
@@ -399,6 +503,7 @@ begin
   FView.OnNavigationCompleted := WebNavCompleted;
   FView.OnNavigationStarting := WebNavStarting;
   FView.OnZoomFactorChanged := WebZoomChanged;
+  FView.OnWebMessageReceived := WebMessage;
 
   Loader := ExtractFilePath(ParamStr(0)) + 'WebView2Loader.dll';
   if FileExists(Loader) then
@@ -478,7 +583,8 @@ begin
   HoldPaint;
   try
     BtnView.Down := not FEditing;
-    BtnEdit.Down := FEditing;
+    BtnEdit.Down := FEditing and not FSplit;
+    BtnSplit.Down := FSplit;
     { Top-aligned panels stack in the order of their Top. Bar stays where it
       is: moving it, even for a moment, shows as a jump. The rest is placed
       with alignment off, so the form is laid out once. }
@@ -494,6 +600,455 @@ begin
   finally
     ReleasePaint;
   end;
+end;
+
+{ What is inside the host, side by side: the outline if it is on, then the
+  editor, and in Split the splitter and the page. The editor keeps its
+  share of the width when the window changes size. }
+procedure TMainForm.LayoutHost;
+var
+  Avail: Integer;
+begin
+  if FInLayout then
+    Exit;
+  FInLayout := True;
+  Host.DisableAlign;
+  try
+    FOutline.Visible := FSettings.ShowOutline;
+    FOutline.Left := 0;
+    if FSplit then
+    begin
+      Avail := Host.ClientWidth - Host.Padding.Left - Host.Padding.Right - FSplitter.Width;
+      if FOutline.Visible then
+        Dec(Avail, FOutline.Width + FOutline.Margins.Right);
+      FEditor.Align := alLeft;
+      FEditor.Width := Max(120, Round(Avail * FSplitRatio));
+      { left to right in the order of their Left }
+      FEditor.Left := FOutline.Width + 8;
+      FSplitter.Visible := True;
+      FSplitter.Left := FEditor.Left + FEditor.Width + 8;
+    end
+    else
+    begin
+      FSplitter.Visible := False;
+      FEditor.Align := alClient;
+    end;
+  finally
+    Host.EnableAlign;
+    FInLayout := False;
+  end;
+end;
+
+procedure TMainForm.HostResize(Sender: TObject);
+begin
+  if FSplit then
+    LayoutHost;
+end;
+
+procedure TMainForm.SplitterMoved(Sender: TObject);
+var
+  Avail: Integer;
+begin
+  Avail := Host.ClientWidth - Host.Padding.Left - Host.Padding.Right - FSplitter.Width;
+  if FOutline.Visible then
+    Dec(Avail, FOutline.Width + FOutline.Margins.Right);
+  if Avail > 0 then
+    FSplitRatio := EnsureRange(FEditor.Width / Avail, 0.15, 0.85);
+end;
+
+{ The line the page should be level with, when it follows the editor: the
+  first line the editor shows. AtEnd when the editor is at its last line,
+  so the page goes to its end as well. Outside Split it is the caret's
+  line, or 0 to leave the page where it is. }
+procedure TMainForm.SyncTarget(out Line: Integer; out AtEnd: Boolean);
+begin
+  AtEnd := False;
+  if FSplit then
+  begin
+    Line := TopTextLine;
+    AtEnd := (FEditor.TopLine > 1) and
+      (FEditor.TopLine + FEditor.LinesInWindow > FEditor.DisplayRowCount);
+  end
+  else if FKeepViewPlace then
+    Line := 0
+  else
+    Line := FCaretLine;
+end;
+
+procedure TMainForm.SyncPreview(Line: Integer; AtEnd: Boolean);
+begin
+  if (not FWebReady) or (Line < 1) then
+    Exit;
+  if AtEnd then
+    FView.ExecuteScript('nysSync(' + IntToStr(Line) + ',true)')
+  else
+    FView.ExecuteScript('nysSync(' + IntToStr(Line) + ',false)');
+end;
+
+{ Gives the page a new body, in place. It keeps its position, or goes to
+  Line. }
+procedure TMainForm.PostBody(const Html: string; Line: Integer; AtEnd: Boolean);
+var
+  Json: string;
+begin
+  Json := '{"html":' + JsonString(Html) + ',"line":' + IntToStr(Line) + ',"end":';
+  if AtEnd then
+    Json := Json + 'true}'
+  else
+    Json := Json + 'false}';
+  FView.DefaultInterface.PostWebMessageAsJson(PChar(Json));
+end;
+
+{ A moment after the last change to the text: the page in Split, and the
+  outline. A long document takes longer to render, so it waits longer. }
+procedure TMainForm.LiveTick(Sender: TObject);
+var
+  Started: Cardinal;
+begin
+  FLive.Enabled := False;
+  Started := GetTickCount;
+  if FSettings.ShowOutline then
+    UpdateOutline;
+  if FSplit then
+    RefreshView;
+  FLive.Interval := EnsureRange(Integer(GetTickCount - Started) * 4, 350, 2500);
+end;
+
+{ The editor was scrolled in Split: bring the page level with it. }
+procedure TMainForm.SyncTick(Sender: TObject);
+var
+  Line: Integer;
+  AtEnd: Boolean;
+begin
+  FSync.Enabled := False;
+  if not (FSplit and FPageReady) or FLive.Enabled then
+    Exit;
+  SyncTarget(Line, AtEnd);
+  SyncPreview(Line, AtEnd);
+end;
+
+{ The page reports the first line it shows, a moment after it is scrolled. }
+procedure TMainForm.WebMessage(Sender: TCustomEdgeBrowser; Args: TWebMessageReceivedEventArgs);
+var
+  P: PChar;
+  S: string;
+begin
+  P := nil;
+  if Failed(Args.ArgsInterface.TryGetWebMessageAsString(P)) or (P = nil) then
+    Exit;
+  S := P;
+  CoTaskMemFree(P);
+  if S.StartsWith('top:') then
+  begin
+    FViewTop := StrToIntDef(Copy(S, 5, MaxInt), FViewTop);
+    if not FEditing then
+      MarkOutlinePlace;
+  end;
+end;
+
+{ ---- the outline ---- }
+
+procedure TMainForm.UpdateOutline;
+var
+  I: Integer;
+begin
+  if not FSettings.ShowOutline then
+    Exit;
+  FHeadings := MarkdownOutline(FEditor.Text);
+  FOutline.Items.BeginUpdate;
+  try
+    FOutline.Items.Clear;
+    for I := 0 to High(FHeadings) do
+      FOutline.Items.Add(FHeadings[I].Title);
+  finally
+    FOutline.Items.EndUpdate;
+  end;
+  MarkOutlinePlace;
+end;
+
+{ Selects the heading the caret, or the top of the page, is under. }
+procedure TMainForm.MarkOutlinePlace;
+var
+  I, Line, Found: Integer;
+begin
+  if not FSettings.ShowOutline then
+    Exit;
+  if FEditing then
+    Line := FEditor.CaretY
+  else
+    Line := FViewTop + 1;
+  Found := -1;
+  for I := 0 to High(FHeadings) do
+    if FHeadings[I].Line <= Line then
+      Found := I
+    else
+      Break;
+  if (Found < FOutline.Items.Count) and (FOutline.ItemIndex <> Found) then
+    FOutline.ItemIndex := Found;
+end;
+
+procedure TMainForm.OutlineItemClick(Sender: TObject);
+var
+  Line: Integer;
+begin
+  if (FOutline.ItemIndex < 0) or (FOutline.ItemIndex > High(FHeadings)) then
+    Exit;
+  Line := FHeadings[FOutline.ItemIndex].Line;
+  if FEditing then
+  begin
+    if Line > LineCount then
+      Line := LineCount;
+    FEditor.CaretXY := BufferCoord(1, Line);
+    SetTopTextLine(Line);
+    FEditor.SetFocus;
+  end
+  else
+  begin
+    FViewTop := Line;
+    SyncPreview(Line, False);
+  end;
+end;
+
+procedure TMainForm.OutlineDraw(Control: TWinControl; Index: Integer; Rect: TRect; State: TOwnerDrawState);
+var
+  C: TCanvas;
+  Level: Integer;
+  Text: string;
+  R: TRect;
+begin
+  C := FOutline.Canvas;
+  Level := 1;
+  if Index <= High(FHeadings) then
+    Level := FHeadings[Index].Level;
+  if odSelected in State then
+    C.Brush.Color := FPalette.BtnOnFace
+  else
+    C.Brush.Color := FPalette.Panel;
+  C.FillRect(Rect);
+  C.Font := FOutline.Font;
+  if Level = 1 then
+    C.Font.Style := [fsBold]
+  else
+    C.Font.Style := [];
+  if Level >= 3 then
+    C.Font.Color := FPalette.Muted
+  else
+    C.Font.Color := FPalette.Text;
+  Text := FOutline.Items[Index];
+  R := Rect;
+  Inc(R.Left, MulDiv(8 + (Level - 1) * 12, CurrentPPI, 96));
+  Dec(R.Right, MulDiv(8, CurrentPPI, 96));
+  C.Brush.Style := bsClear;
+  DrawText(C.Handle, PChar(Text), Length(Text), R,
+    DT_LEFT or DT_VCENTER or DT_SINGLELINE or DT_NOPREFIX or DT_END_ELLIPSIS);
+  C.Brush.Style := bsSolid;
+  { no dotted focus rectangle }
+  if odFocused in State then
+    C.DrawFocusRect(Rect);
+end;
+
+procedure TMainForm.ToggleOutline;
+begin
+  FSettings.ShowOutline := not FSettings.ShowOutline;
+  PersistSettings;
+  HoldPaint;
+  try
+    LayoutHost;
+    BtnOutline.Down := FSettings.ShowOutline;
+    UpdateOutline;
+  finally
+    ReleasePaint;
+  end;
+end;
+
+procedure TMainForm.OutlineClick(Sender: TObject);
+begin
+  ToggleOutline;
+end;
+
+{ ---- Back, Forward and the recent files ---- }
+
+{ Is the open document the one the history points at? An unnamed document
+  is never in the history. }
+function TMainForm.InHistory: Boolean;
+begin
+  Result := (FDoc.FilePath <> '') and (FHistPos >= 0) and (FHistPos < FHistory.Count) and
+    SameText(FHistory[FHistPos], FDoc.FilePath);
+end;
+
+{ Notes where the document is being left, so Back returns to that place. }
+procedure TMainForm.LeavePlace;
+var
+  Line: Integer;
+begin
+  if not InHistory then
+    Exit;
+  if FEditing then
+    Line := TopTextLine
+  else
+    Line := FViewTop;
+  if Line < 1 then
+    Line := 1;
+  FHistory.Objects[FHistPos] := TObject(NativeInt(Line));
+end;
+
+{ Opens a file the user asked for, and puts it in the history and among the
+  recent files. Reading the open file again does not come through here. }
+procedure TMainForm.OpenFile(const Path: string);
+var
+  Full: string;
+begin
+  Full := ExpandFileName(Path);
+  LeavePlace;
+  LoadFile(Full);
+  while FHistory.Count - 1 > FHistPos do
+    FHistory.Delete(FHistory.Count - 1);
+  if (FHistory.Count = 0) or not SameText(FHistory[FHistory.Count - 1], Full) then
+    FHistory.Add(Full);
+  FHistPos := FHistory.Count - 1;
+  NoteRecent(FSettings, Full);
+  PersistSettings;
+  UpdateNavButtons;
+end;
+
+procedure TMainForm.GoHistory(Delta: Integer);
+var
+  Target, Line: Integer;
+  Path: string;
+begin
+  if InHistory then
+    Target := FHistPos + Delta
+  else if Delta < 0 then
+    { from an unnamed document, Back is the last file that was open }
+    Target := FHistPos
+  else
+    Exit;
+  if (Target < 0) or (Target >= FHistory.Count) then
+    Exit;
+  if not ConfirmDiscard then
+    Exit;
+  LeavePlace;
+  Path := FHistory[Target];
+  if not FileExists(Path) then
+  begin
+    MessageDlg(ExtractFileName(Path) + ' is no longer there.', mtInformation, [mbOK], 0);
+    FHistory.Delete(Target);
+    if FHistPos >= Target then
+      Dec(FHistPos);
+    UpdateNavButtons;
+    Exit;
+  end;
+  Line := Integer(NativeInt(FHistory.Objects[Target]));
+  if Line < 1 then
+    Line := 1;
+  LoadFile(Path, False, Line);
+  FHistPos := Target;
+  UpdateNavButtons;
+end;
+
+procedure TMainForm.UpdateNavButtons;
+var
+  CanBack, CanForward: Boolean;
+begin
+  if FHistory = nil then
+    Exit;
+  if InHistory then
+  begin
+    CanBack := FHistPos > 0;
+    CanForward := FHistPos < FHistory.Count - 1;
+  end
+  else
+  begin
+    CanBack := (FHistPos >= 0) and (FHistPos < FHistory.Count);
+    CanForward := False;
+  end;
+  if BtnBack.Enabled <> CanBack then
+    BtnBack.Enabled := CanBack;
+  if BtnForward.Enabled <> CanForward then
+    BtnForward.Enabled := CanForward;
+end;
+
+procedure TMainForm.BackClick(Sender: TObject);
+begin
+  GoHistory(-1);
+end;
+
+procedure TMainForm.ForwardClick(Sender: TObject);
+begin
+  GoHistory(1);
+end;
+
+{ The recent files, as a menu under the button. }
+procedure TMainForm.RecentClick(Sender: TObject);
+var
+  I: Integer;
+  Item: TMenuItem;
+  P: TPoint;
+  Name: string;
+begin
+  FRecentMenu.Items.Clear;
+  for I := 0 to High(FSettings.Recent) do
+  begin
+    Item := TMenuItem.Create(FRecentMenu);
+    Name := StringReplace(ExtractFileName(FSettings.Recent[I]), '&', '&&', [rfReplaceAll]);
+    if I < 9 then
+      Name := '&' + IntToStr(I + 1) + '   ' + Name;
+    { after the tab: the folder, in the column a menu keeps for keys }
+    Item.Caption := Name + #9 +
+      StringReplace(ExcludeTrailingPathDelimiter(ExtractFilePath(FSettings.Recent[I])), '&', '&&', [rfReplaceAll]);
+    Item.Tag := I;
+    Item.OnClick := RecentItemClick;
+    FRecentMenu.Items.Add(Item);
+  end;
+  Item := TMenuItem.Create(FRecentMenu);
+  if Length(FSettings.Recent) = 0 then
+  begin
+    Item.Caption := 'No recent files';
+    Item.Enabled := False;
+    FRecentMenu.Items.Add(Item);
+  end
+  else
+  begin
+    Item.Caption := '-';
+    FRecentMenu.Items.Add(Item);
+    Item := TMenuItem.Create(FRecentMenu);
+    Item.Caption := 'Clear this list';
+    Item.OnClick := RecentClearClick;
+    FRecentMenu.Items.Add(Item);
+  end;
+  P := BtnRecent.ClientToScreen(Point(0, BtnRecent.Height + 2));
+  FRecentMenu.Popup(P.X, P.Y);
+end;
+
+procedure TMainForm.RecentItemClick(Sender: TObject);
+var
+  Index, I: Integer;
+  Path: string;
+begin
+  Index := (Sender as TMenuItem).Tag;
+  if (Index < 0) or (Index > High(FSettings.Recent)) then
+    Exit;
+  Path := FSettings.Recent[Index];
+  if not FileExists(Path) then
+  begin
+    MessageDlg(ExtractFileName(Path) + ' is no longer there. It is taken off the list.',
+      mtInformation, [mbOK], 0);
+    for I := Index to High(FSettings.Recent) - 1 do
+      FSettings.Recent[I] := FSettings.Recent[I + 1];
+    SetLength(FSettings.Recent, Length(FSettings.Recent) - 1);
+    PersistSettings;
+    Exit;
+  end;
+  if SameText(Path, FDoc.FilePath) then
+    Exit;
+  if ConfirmDiscard then
+    OpenFile(Path);
+end;
+
+procedure TMainForm.RecentClearClick(Sender: TObject);
+begin
+  FSettings.Recent := nil;
+  PersistSettings;
 end;
 
 { Has the text changed since it was read or saved? SynEdit's own flag is
@@ -573,6 +1128,19 @@ begin
   EdReplace.Color := FPalette.Editor;
   EdReplace.Font.Color := FPalette.EditorText;
   LblFind.Font.Color := FPalette.Muted;
+  FSplitter.Color := FPalette.Border;
+  FOutline.Color := FPalette.Panel;
+  FOutline.Font.Color := FPalette.Text;
+  FOutline.HandleNeeded;
+  if FOutline.HandleAllocated then
+  begin
+    if FPalette.Dark then
+      SetWindowTheme(FOutline.Handle, 'DarkMode_Explorer', nil)
+    else
+      SetWindowTheme(FOutline.Handle, 'Explorer', nil);
+  end;
+  FOutline.Invalidate;
+  BtnOutline.Down := FSettings.ShowOutline;
   InkButtons(Bar);
   InkButtons(EditBar);
   InkButtons(FindBar);
@@ -601,6 +1169,11 @@ begin
   { the main bar }
   Icon(BtnView, 'view', 16, True);
   Icon(BtnEdit, 'edit', 16, True);
+  Icon(BtnSplit, 'split', 16, True);
+  Icon(BtnBack, 'back', 16);
+  Icon(BtnForward, 'forward', 16);
+  Icon(BtnRecent, 'recent', 16);
+  Icon(BtnOutline, 'outline', 16);
   Icon(BtnNew, 'new', 16);
   Icon(BtnOpen, 'open', 16);
   Icon(BtnSave, 'save', 16);
@@ -634,7 +1207,7 @@ end;
 
 procedure TMainForm.UpdateStatus;
 var
-  Name: string;
+  Name, Title: string;
   Dirty: Boolean;
 begin
   Dirty := IsDirty(LineCount <= 5000);
@@ -650,20 +1223,26 @@ begin
   end;
   LblPath.Hint := FDoc.FilePath;
   LblEnc.Caption := EncodingName(FDoc.Encoding);
+  { the title says which mode this is: "notes.md - NowYouSee.md - Markdown Editor" }
+  if FEditing then
+    Title := Name + '  '#$2014'  ' + AppName + ' - Markdown Editor'
+  else
+    Title := Name + '  '#$2014'  ' + AppName + ' - Markdown Viewer';
   if Dirty then
   begin
     LblState.Caption := 'Edited';
     LblState.Font.Color := FPalette.Dirty;
     BtnSave.Font.Color := FPalette.Dirty;
-    Caption := #$25CF'  ' + Name + '  '#$2014'  ' + AppName;
+    Caption := #$25CF'  ' + Title;
   end
   else
   begin
     LblState.Caption := '';
     BtnSave.Font.Color := FPalette.Text;
-    Caption := Name + '  '#$2014'  ' + AppName;
+    Caption := Title;
   end;
   ShowCaretPos;
+  UpdateNavButtons;
 end;
 
 procedure TMainForm.EditorChanged(Sender: TObject);
@@ -671,6 +1250,12 @@ begin
   if FLoading then
     Exit;
   UpdateStatus;
+  { the page in Split and the outline follow, once the typing pauses }
+  if FSplit or FSettings.ShowOutline then
+  begin
+    FLive.Enabled := False;
+    FLive.Enabled := True;
+  end;
 end;
 
 procedure TMainForm.EditorStatus(Sender: TObject; Changes: TSynStatusChanges);
@@ -678,7 +1263,16 @@ begin
   if FLoading or not FEditing then
     Exit;
   if (scCaretX in Changes) or (scCaretY in Changes) then
+  begin
     ShowCaretPos;
+    if scCaretY in Changes then
+      MarkOutlinePlace;
+  end;
+  if FSplit and (scTopLine in Changes) then
+  begin
+    FSync.Enabled := False;
+    FSync.Enabled := True;
+  end;
 end;
 
 function TMainForm.LineCount: Integer;
@@ -686,11 +1280,27 @@ begin
   Result := TSynEditStringList(FEditor.Lines).CountNative;
 end;
 
+{ The first line of the text the editor shows. A long line is wrapped over
+  several rows of the window, so a row is not a line. }
+function TMainForm.TopTextLine: Integer;
+begin
+  Result := 1;
+  if FEditor.TopLine >= 1 then
+    Result := Max(1, Integer(FEditor.RowToLine(FEditor.TopLine)));
+end;
+
+procedure TMainForm.SetTopTextLine(Line: Integer);
+begin
+  Line := Max(1, Min(Line, LineCount));
+  FEditor.TopLine := FEditor.LineToRow(Line);
+end;
+
 procedure TMainForm.RememberCaret;
 begin
   FCaretLine := FEditor.CaretY;
   FCaretCol := FEditor.CaretX;
-  FTopLine := FEditor.TopLine;
+  { a line of the text, not a row of the window: long lines are wrapped }
+  FTopLine := TopTextLine;
   if FCaretLine < 1 then
     FCaretLine := 1;
   if FCaretCol < 1 then
@@ -762,8 +1372,10 @@ begin
     Part := R;
     Part.Bottom := Below + Host.Margins.Top;
     Fill(Part, FPalette.Window);
+    { only where the page is: the outline beside it stays as it is }
     Part := R;
     Part.Top := Below + Host.Margins.Top;
+    Part.Left := Host.Left + FView.Left - 1;
     Fill(Part, FPalette.Border);
     InflateRect(Part, -1, -1);
     Fill(Part, FPalette.Editor);
@@ -786,8 +1398,10 @@ begin
   HoldPaint;
   try
     FailLabel.Visible := False;
+    LayoutHost;
     FEditor.Visible := True;
-    FEditor.BringToFront;
+    if not FSplit then
+      FEditor.BringToFront;
     { the bars first, so the editor has its final size when it is scrolled }
     ShowMode;
     if FCaretLine > LineCount then
@@ -798,41 +1412,70 @@ begin
     Pos.Line := FCaretLine;
     FEditor.CaretXY := Pos;
     if FTopLine > 0 then
-      FEditor.TopLine := FTopLine;
+      SetTopTextLine(FTopLine);
     UpdateStatus;
+    UpdateOutline;
   finally
     ReleasePaint;
   end;
-  FView.Visible := False;
+  if FSplit then
+    RefreshView
+  else
+    FView.Visible := False;
   FEditor.SetFocus;
 end;
 
 procedure TMainForm.ScrollPreviewTo(Line: Integer);
 begin
-  if not FWebReady then
-    Exit;
   if Line < 1 then
     Line := 1;
-  FView.ExecuteScript('nysScrollTo(' + IntToStr(Line) + ')');
+  SyncPreview(Line, False);
 end;
 
+{ Makes the page show the text as it is now.
+
+  The page is loaded once for a file and a theme. After that a change to the
+  text is sent to it and it changes in place, which is quick, does not
+  flash, and keeps its position. That is what makes Split possible. }
 procedure TMainForm.RefreshView;
 var
-  Html, Dir, Name, Base, Title: string;
+  Html, Dir, Name, Base, Title, Key, Text: string;
+  Line: Integer;
+  AtEnd: Boolean;
 begin
   if not FWebReady then
   begin
     { Still starting, or failed. The text is for a failure only. }
     FView.Visible := False;
-    FailLabel.Visible := FWebFailed;
+    FailLabel.Visible := FWebFailed and not FEditing;
     Exit;
   end;
   FailLabel.Visible := False;
   FView.Visible := True;
-  if FEditor.Text = FRendered then
+  SyncTarget(Line, AtEnd);
+  FKeepViewPlace := False;
+  Key := FDoc.FilePath + '|' + ThemeName(FSettings.Theme);
+  Text := FEditor.Text;
+  if Key = FPageKey then
   begin
-    ScrollPreviewTo(FCaretLine);
-    Exit;
+    if FNavigating then
+    begin
+      { still loading: when it has, it is brought up to date }
+      if Line > 0 then
+        FPendingScroll := Line;
+      Exit;
+    end;
+    if FPageReady and (FRendered <> NotRendered) then
+    begin
+      if Text <> FRendered then
+      begin
+        PostBody(RenderMarkdownFragment(Text), Line, AtEnd);
+        FRendered := Text;
+      end
+      else
+        SyncPreview(Line, AtEnd);
+      Exit;
+    end;
   end;
   Dir := TPath.Combine(TPath.GetTempPath, 'NowYouSee');
   ForceDirectories(Dir);
@@ -850,10 +1493,14 @@ begin
     Base := PathToFileUrl(IncludeTrailingPathDelimiter(ExtractFilePath(FDoc.FilePath)));
     Title := ExtractFileName(FDoc.FilePath);
   end;
-  Html := BuildPreviewPage(RenderMarkdownFragment(FEditor.Text), Title, Base, ThemeName(FSettings.Theme));
+  Html := BuildPreviewPage(RenderMarkdownFragment(Text), Title, Base, ThemeName(FSettings.Theme));
   TFile.WriteAllBytes(Name, TEncoding.UTF8.GetBytes(Html));
-  FRendered := FEditor.Text;
-  FPendingScroll := FCaretLine;
+  FRendered := Text;
+  FPendingScroll := Line;
+  FPageKey := Key;
+  FPageReady := False;
+  FNavigating := True;
+  FViewTop := Max(1, Line);
   if (FDeleteAfterNav <> '') and FileExists(FDeleteAfterNav) then
     System.SysUtils.DeleteFile(FDeleteAfterNav);
   FDeleteAfterNav := FPreviewFile;
@@ -864,23 +1511,53 @@ end;
 
 procedure TMainForm.BeginView;
 begin
-  RememberCaret;
+  if FEditing then
+    RememberCaret;
+  { coming from Split the page is already where the reader wants it }
+  FKeepViewPlace := FKeepViewPlace or (FSplit and FPageReady);
   FEditing := False;
+  FSplit := False;
+  FLive.Enabled := False;
   HoldPaint;
   try
     FEditor.Visible := False;
+    LayoutHost;
     ShowMode;
     UpdateStatus;
     RefreshView;
+    UpdateOutline;
   finally
     ReleasePaint;
   end;
 end;
 
-procedure TMainForm.BeginEdit;
+{ To Edit, or to Split. From View the editor opens at the part of the page
+  being read. Between Edit and Split only the page comes or goes. }
+procedure TMainForm.BeginEdit(Split: Boolean);
 var
   Token: Integer;
 begin
+  if FEditing then
+  begin
+    if FSplit = Split then
+      Exit;
+    FSplit := Split;
+    HoldPaint;
+    try
+      if not FSplit then
+        FView.Visible := False;
+      LayoutHost;
+      ShowMode;
+      UpdateStatus;
+      if FSplit then
+        RefreshView;
+    finally
+      ReleasePaint;
+    end;
+    FEditor.SetFocus;
+    Exit;
+  end;
+  FSplit := Split;
   if FWebReady and (not FEditing) and FView.Visible then
   begin
     Inc(FToken);
@@ -913,9 +1590,12 @@ end;
 
 procedure TMainForm.EditClick(Sender: TObject);
 begin
-  if FEditing then
-    Exit;
-  BeginEdit;
+  BeginEdit(False);
+end;
+
+procedure TMainForm.SplitClick(Sender: TObject);
+begin
+  BeginEdit(True);
 end;
 
 procedure TMainForm.ToggleMode;
@@ -923,7 +1603,13 @@ begin
   if FEditing then
     BeginView
   else
-    BeginEdit;
+    BeginEdit(False);
+end;
+
+{ Ctrl+Shift+E: into Split, and out of it to Edit. }
+procedure TMainForm.ToggleSplit;
+begin
+  BeginEdit(not FSplit);
 end;
 
 procedure TMainForm.CloseClick(Sender: TObject);
@@ -969,7 +1655,7 @@ begin
   PersistSettings;
   FRendered := NotRendered;
   ApplyChrome;
-  if not FEditing then
+  if (not FEditing) or FSplit then
     RefreshView;
 end;
 
@@ -981,16 +1667,24 @@ begin
     FView.ZoomFactor := FSettings.ZoomPercent / 100
   else if not FEditing then
     FailLabel.Visible := True;
-  if FWebReady and not FEditing then
+  if FWebReady and ((not FEditing) or FSplit) then
     RefreshView;
 end;
 
 procedure TMainForm.WebNavCompleted(Sender: TCustomEdgeBrowser; IsSuccess: Boolean;
   WebErrorStatus: COREWEBVIEW2_WEB_ERROR_STATUS);
 begin
+  FNavigating := False;
+  FPageReady := IsSuccess;
   if IsSuccess and (FPendingScroll > 0) then
     ScrollPreviewTo(FPendingScroll);
   FPendingScroll := 0;
+  { the text was changed while the page was loading }
+  if IsSuccess and FView.Visible and (FRendered <> NotRendered) and (FEditor.Text <> FRendered) then
+  begin
+    FKeepViewPlace := not FSplit;
+    RefreshView;
+  end;
   if (FDeleteAfterNav <> '') and FileExists(FDeleteAfterNav) then
     System.SysUtils.DeleteFile(FDeleteAfterNav);
   FDeleteAfterNav := '';
@@ -1032,7 +1726,7 @@ begin
   if SameText(Path, FDoc.FilePath) then
     Exit;
   if ConfirmDiscard then
-    LoadFile(Path);
+    OpenFile(Path);
 end;
 
 procedure TMainForm.WebZoomChanged(Sender: TCustomEdgeBrowser; AZoomFactor: Double);
@@ -1070,7 +1764,7 @@ end;
 
 { KeepPlace is for reading the same file again: the caret and the scroll
   position stay where they were. }
-procedure TMainForm.LoadFile(const Path: string; KeepPlace: Boolean);
+procedure TMainForm.LoadFile(const Path: string; KeepPlace: Boolean; AtLine: Integer);
 var
   Raw, EditorBreak: string;
   Enc: TNysEncoding;
@@ -1086,9 +1780,10 @@ begin
   end
   else
   begin
-    FCaretLine := 1;
+    FCaretLine := AtLine;
     FCaretCol := 1;
-    FTopLine := 1;
+    FTopLine := AtLine;
+    FViewTop := AtLine;
   end;
   FDoc.FilePath := Path;
   FDoc.Encoding := Enc;
@@ -1108,7 +1803,9 @@ begin
   MarkClean;
   NoteDiskState;
   FForceReload := False;
-  FRendered := NotRendered;
+  { the same file read again changes in place; another file is a new page }
+  if not KeepPlace then
+    FRendered := NotRendered;
   Line := FCaretLine;
   if Line > LineCount then
     Line := LineCount;
@@ -1162,23 +1859,69 @@ begin
   NewFile;
 end;
 
+{ The guide is docs\Sample.md, compiled into the program. It opens in View
+  as an unnamed document, so it can be changed and saved as a copy. }
+procedure TMainForm.ShowGuide;
+var
+  Res: TResourceStream;
+  Bytes: TBytes;
+  EditorBreak: string;
+begin
+  if FindResource(HInstance, 'GUIDE', RT_RCDATA) = 0 then
+    Exit;
+  if not ConfirmDiscard then
+    Exit;
+  Res := TResourceStream.Create(HInstance, 'GUIDE', RT_RCDATA);
+  try
+    SetLength(Bytes, Res.Size);
+    if Res.Size > 0 then
+      Res.ReadBuffer(Bytes[0], Res.Size);
+  finally
+    Res.Free;
+  end;
+  FDoc.FilePath := '';
+  FDoc.Encoding := neUtf8;
+  FDoc.HadBom := False;
+  FDoc.LineEnding := sLineBreak;
+  FCaretLine := 1;
+  FCaretCol := 1;
+  FTopLine := 1;
+  EditorBreak := FEditor.Lines.LineBreak;
+  if EditorBreak = '' then
+    EditorBreak := sLineBreak;
+  FLoading := True;
+  try
+    FEditor.Text := ToEditorNewlines(TEncoding.UTF8.GetString(Bytes), EditorBreak);
+    FEditor.ClearUndo;
+  finally
+    FLoading := False;
+  end;
+  MarkClean;
+  NoteDiskState;
+  FForceReload := False;
+  FRendered := NotRendered;
+  FEditor.CaretXY := BufferCoord(1, 1);
+  BeginView;
+end;
+
+procedure TMainForm.HelpClick(Sender: TObject);
+begin
+  ShowGuide;
+end;
+
 { False when the file could not be read, which happens while the other
   program still has it open. }
 function TMainForm.ReloadFromDisk: Boolean;
 begin
   Result := False;
   if (not FEditing) and FWebReady and FView.Visible then
-    { stay at the part of the page being read }
-    FView.ExecuteScript('nysTopLine()',
-      procedure(Sender: TCustomEdgeBrowser; AResult: HRESULT; const AResultObjectAsJson: string)
-      begin
-        if Succeeded(AResult) then
-        begin
-          FCaretLine := JsonInt(AResultObjectAsJson, FCaretLine);
-          FCaretCol := 1;
-          FTopLine := FCaretLine;
-        end;
-      end);
+  begin
+    { stay at the part of the page being read: the page changes in place }
+    FCaretLine := FViewTop;
+    FCaretCol := 1;
+    FTopLine := FViewTop;
+    FKeepViewPlace := FPageReady;
+  end;
   try
     LoadFile(FDoc.FilePath, True);
     Result := True;
@@ -1253,7 +1996,7 @@ begin
   if FDoc.FilePath <> '' then
     OpenDialog.InitialDir := ExtractFilePath(FDoc.FilePath);
   if OpenDialog.Execute then
-    LoadFile(OpenDialog.FileName);
+    OpenFile(OpenDialog.FileName);
 end;
 
 { Writes the text the way the file was found: same line endings, same
@@ -1333,9 +2076,14 @@ begin
   if ExtractFileExt(Path) = '' then
     Path := Path + '.md';
   SaveTo(Path);
+  if SameText(FDoc.FilePath, Path) then
+  begin
+    NoteRecent(FSettings, Path);
+    PersistSettings;
+  end;
   { relative images and links resolve against the new folder }
   FRendered := NotRendered;
-  if not FEditing then
+  if (not FEditing) or FSplit then
     RefreshView;
   Result := True;
 end;
@@ -1745,6 +2493,9 @@ var
 begin
   FDoc := TNysDocument.Create;
   FDoc.LineEnding := sLineBreak;
+  FHistory := TStringList.Create;
+  FHistPos := -1;
+  FViewTop := 1;
   FCaretLine := 1;
   FCaretCol := 1;
   FTopLine := 1;
@@ -1763,12 +2514,13 @@ begin
   Bar.Top := 0;
   AssignIcons;
   ApplyChrome;
+  LayoutHost;
   DragAcceptFiles(Handle, True);
 
   Loaded := False;
   if (ParamCount >= 1) and FileExists(ParamStr(1)) then
     try
-      LoadFile(ExpandFileName(ParamStr(1)));
+      OpenFile(ParamStr(1));
       Loaded := True;
     except
       on E: Exception do
@@ -1786,6 +2538,7 @@ begin
     NoteDiskState;
     UpdateStatus;
   end;
+  UpdateOutline;
   FWatch := TTimer.Create(Self);
   FWatch.Interval := 1000;
   FWatch.OnTimer := WatchTick;
@@ -1799,6 +2552,7 @@ begin
     System.SysUtils.DeleteFile(FPreviewFile);
   if (FDeleteAfterNav <> '') and FileExists(FDeleteAfterNav) then
     System.SysUtils.DeleteFile(FDeleteAfterNav);
+  FHistory.Free;
   FDoc.Free;
 end;
 
@@ -1852,10 +2606,20 @@ begin
     Action := 3
   else if (Shift = [ssCtrl]) and (Message.CharCode = Ord('E')) then
     Action := 4
+  else if (Shift = [ssCtrl, ssShift]) and (Message.CharCode = Ord('E')) then
+    Action := 14
+  else if (Shift = [ssCtrl, ssShift]) and (Message.CharCode = Ord('O')) then
+    Action := 17
+  else if (Shift = [ssAlt]) and (Message.CharCode = VK_LEFT) then
+    Action := 15
+  else if (Shift = [ssAlt]) and (Message.CharCode = VK_RIGHT) then
+    Action := 16
   else if (Shift = [ssCtrl]) and (Message.CharCode = Ord('N')) then
     Action := 5
   else if (Shift = [ssCtrl]) and ((Message.CharCode = Ord('0')) or (Message.CharCode = VK_NUMPAD0)) then
     Action := 10
+  else if (Shift = []) and (Message.CharCode = VK_F1) then
+    Action := 11
   else if FEditing then
   begin
     { Find belongs to Edit. In View these keys go on to the page, which has
@@ -1867,7 +2631,11 @@ begin
     else if (Message.CharCode = VK_F3) and (Shift = [ssShift]) and (EdFind.Text <> '') then
       Action := 8
     else if (Message.CharCode = VK_ESCAPE) and (Shift = []) and FFindOpen then
-      Action := 9;
+      Action := 9
+    else if (Shift = [ssCtrl]) and (Message.CharCode = Ord('B')) then
+      Action := 12
+    else if (Shift = [ssCtrl]) and (Message.CharCode = Ord('I')) then
+      Action := 13;
   end;
   if Action = 0 then
   begin
@@ -1889,6 +2657,13 @@ begin
         8: DoFind(True);
         9: CloseFind;
         10: SetZoom(100, True);
+        11: ShowGuide;
+        12: if FEditing then FormatClick(BtnBold);
+        13: if FEditing then FormatClick(BtnItalic);
+        14: ToggleSplit;
+        15: GoHistory(-1);
+        16: GoHistory(1);
+        17: ToggleOutline;
       end;
     end);
 end;
@@ -1900,7 +2675,7 @@ begin
   if DragQueryFile(Msg.Drop, 0, Name, MAX_PATH) > 0 then
   begin
     if ConfirmDiscard then
-      LoadFile(Name);
+      OpenFile(Name);
   end;
   DragFinish(Msg.Drop);
 end;

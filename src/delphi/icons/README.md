@@ -17,6 +17,11 @@ These are PNG renderings of its glyphs, unchanged apart from the file name:
 |---|---|---|
 | `view.png` | eye | View |
 | `edit.png` | edit (pencil-square-o) | Edit |
+| `split.png` | columns | Split |
+| `back.png` | arrow-left | Back |
+| `forward.png` | arrow-right | Forward |
+| `recent.png` | history | Recent files |
+| `outline.png` | bars | Outline |
 | `new.png` | file-o | New |
 | `open.png` | folder-open-o | Open |
 | `save.png` | floppy-o | Save |

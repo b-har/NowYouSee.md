@@ -21,7 +21,7 @@ That library already carries these upstream notices. We did not add those projec
 | cmark-gfm | John MacFarlane and GitHub | BSD-2-Clause | The GFM extensions follow it. We do not copy the C. |
 | Markdown4D | GDK Software | MIT | Math, alert, and test rules used by Ethea. We do not take the Markdown4D viewer or editor. |
 
-`src/delphi/icons` holds the toolbar icons. Fourteen are PNG renderings of Font Awesome 4 glyphs, by Dave Gandy, SIL Open Font License 1.1. They are used as they are, and credited in `CREDITS.md`. Five were drawn for this program and are MIT. `src/delphi/icons/README.md` says which is which. Do not add an icon whose license is not known.
+`src/delphi/icons` holds the toolbar icons. Nineteen are PNG renderings of Font Awesome 4 glyphs, by Dave Gandy, SIL Open Font License 1.1. They are used as they are, and credited in `CREDITS.md`. Five were drawn for this program and are MIT. `src/delphi/icons/README.md` says which is which. Do not add an icon whose license is not known.
 
 The CommonMark specification text is CC-BY-SA 4.0. It is not in this repository. Do not vendor `spec.txt`.
 

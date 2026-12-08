@@ -18,6 +18,7 @@ opens as an untitled copy, so you can change it freely.
 | Ctrl+O | Open a file |
 | Ctrl+S | Save |
 | Ctrl+Shift+S | Save under another name |
+| Ctrl+P | Save as PDF |
 | Ctrl+F | Find and replace, in Edit. In View, the page's own find |
 | F3 / Shift+F3 | Next / previous match |
 | Ctrl+B / Ctrl+I | Bold / italic, in Edit |

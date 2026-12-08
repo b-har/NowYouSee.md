@@ -25,6 +25,7 @@ These are PNG renderings of its glyphs, unchanged apart from the file name:
 | `new.png` | file-o | New |
 | `open.png` | folder-open-o | Open |
 | `save.png` | floppy-o | Save |
+| `pdf.png` | file-pdf-o | Save as PDF |
 | `theme.png` | adjust | Light or dark theme |
 | `close.png` | close (times) | Close, and close the find bar |
 | `code.png` | code | Inline code |

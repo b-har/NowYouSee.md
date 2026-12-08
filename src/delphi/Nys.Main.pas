@@ -48,6 +48,7 @@ type
     BtnNew: TSpeedButton;
     BtnOpen: TSpeedButton;
     BtnSave: TSpeedButton;
+    BtnPdf: TSpeedButton;
     BtnZoomOut: TSpeedButton;
     BtnZoom: TSpeedButton;
     BtnHelp: TSpeedButton;
@@ -110,6 +111,7 @@ type
     procedure OutlineClick(Sender: TObject);
     procedure OpenClick(Sender: TObject);
     procedure SaveClick(Sender: TObject);
+    procedure PdfClick(Sender: TObject);
     procedure ThemeClick(Sender: TObject);
     procedure ZoomOutClick(Sender: TObject);
     procedure ZoomInClick(Sender: TObject);
@@ -152,6 +154,12 @@ type
     { redraws the page, and the outline, a moment after the last key }
     FLive: TTimer;
     FLiveSince: Cardinal;
+    FPdfDest: string;
+    FPdfTemp: string;
+    FPdfBusy: Boolean;
+    FPdfAfterNav: Boolean;
+    FPdfWatch: TTimer;
+    FQuietRefresh: Boolean;
     FSync: TTimer;
     FOutline: TListBox;
     FHeadings: TNysHeadings;
@@ -256,6 +264,12 @@ type
     procedure OpenLinkedFile(const Path: string);
     procedure SaveTo(const Path: string);
     function SaveAs: Boolean;
+    procedure SavePdf;
+    procedure PdfWhenReady;
+    procedure PdfPrint;
+    procedure PdfDone(Ok: Boolean; const Why: string);
+    procedure PdfCompleted(Sender: TCustomEdgeBrowser; ErrorCode: HRESULT; IsSuccessful: Boolean);
+    procedure PdfWatchTick(Sender: TObject);
     procedure ToggleMode;
     procedure ToggleSplit;
     function ConfirmDiscard: Boolean;
@@ -518,6 +532,7 @@ begin
   FView.OnNavigationStarting := WebNavStarting;
   FView.OnZoomFactorChanged := WebZoomChanged;
   FView.OnWebMessageReceived := WebMessage;
+  FView.OnPrintToPDFCompleted := PdfCompleted;
 
   Loader := ExtractFilePath(ParamStr(0)) + 'WebView2Loader.dll';
   if FileExists(Loader) then
@@ -757,7 +772,9 @@ begin
     FViewTop := StrToIntDef(Copy(S, 5, MaxInt), FViewTop);
     if not FEditing then
       MarkOutlinePlace;
-  end;
+  end
+  else if S = 'pdf-ready' then
+    PdfPrint;
 end;
 
 { ---- the outline ---- }
@@ -1191,6 +1208,7 @@ begin
   Icon(BtnNew, 'new', 16);
   Icon(BtnOpen, 'open', 16);
   Icon(BtnSave, 'save', 16);
+  Icon(BtnPdf, 'pdf', 16);
   Icon(BtnTheme, 'theme', 16);
   Icon(BtnClose, 'close', 16);
   { the format bar. Headings, bold, italic and strikethrough stay as
@@ -1514,8 +1532,12 @@ begin
     FailLabel.Visible := FWebFailed and not FEditing;
     Exit;
   end;
-  FailLabel.Visible := False;
-  FView.Visible := True;
+  { for a PDF made from Edit the page is brought up to date out of sight }
+  if not FQuietRefresh then
+  begin
+    FailLabel.Visible := False;
+    FView.Visible := True;
+  end;
   SyncTarget(Line, AtEnd);
   FKeepViewPlace := False;
   Key := FDoc.FilePath + '|' + ThemeName(FSettings.Theme);
@@ -1747,6 +1769,14 @@ procedure TMainForm.WebNavCompleted(Sender: TCustomEdgeBrowser; IsSuccess: Boole
 begin
   FNavigating := False;
   FPageReady := IsSuccess;
+  if FPdfAfterNav then
+  begin
+    FPdfAfterNav := False;
+    if IsSuccess then
+      PdfWhenReady
+    else
+      PdfDone(False, 'The page could not be loaded.');
+  end;
   if IsSuccess and (FPendingScroll > 0) then
     ScrollPreviewTo(FPendingScroll);
   FPendingScroll := 0;
@@ -2165,6 +2195,172 @@ begin
     SaveAs
   else
     SaveTo(FDoc.FilePath);
+end;
+
+{ ---- PDF ----
+
+  The page view makes the PDF, so the PDF is the page as View shows it, in
+  the light colors. It is made in steps, each one started when the one
+  before reports back: the page is brought up to date, its pictures finish
+  loading, the page view writes the PDF to a temporary file, and that file
+  is copied to where the user asked for it. }
+
+procedure TMainForm.SavePdf;
+var
+  Dest: string;
+  Dlg: TSaveDialog;
+begin
+  if FPdfBusy then
+    Exit;
+  if not FWebReady then
+  begin
+    MessageDlg('The page view is not available, so a PDF cannot be made.', mtError, [mbOK], 0);
+    Exit;
+  end;
+  { the PDF is of the saved file }
+  if FDoc.FilePath = '' then
+  begin
+    if not SaveAs then
+      Exit;
+  end
+  else if IsDirty(True) then
+  begin
+    if MessageDlg('The PDF is made from the saved file.'#13#10#13#10'Save the changes to ' +
+      ExtractFileName(FDoc.FilePath) + ' first?', mtConfirmation, [mbYes, mbCancel], 0) <> mrYes then
+      Exit;
+    SaveTo(FDoc.FilePath);
+  end;
+  if (FDoc.FilePath = '') or IsDirty(True) then
+    Exit;
+
+  Dlg := TSaveDialog.Create(Self);
+  try
+    Dlg.Title := 'Save as PDF';
+    Dlg.Filter := 'PDF (*.pdf)|*.pdf';
+    Dlg.DefaultExt := 'pdf';
+    Dlg.Options := [ofOverwritePrompt, ofPathMustExist, ofHideReadOnly, ofEnableSizing];
+    Dlg.InitialDir := ExtractFilePath(FDoc.FilePath);
+    Dlg.FileName := ChangeFileExt(ExtractFileName(FDoc.FilePath), '.pdf');
+    if not Dlg.Execute then
+      Exit;
+    Dest := Dlg.FileName;
+  finally
+    Dlg.Free;
+  end;
+  if ExtractFileExt(Dest) = '' then
+    Dest := Dest + '.pdf';
+
+  FPdfDest := Dest;
+  FPdfTemp := TPath.Combine(TPath.GetTempPath, 'NowYouSee\pdf-' + IntToStr(GetCurrentProcessId) + '-' +
+    IntToStr(GetTickCount) + '.pdf');
+  ForceDirectories(ExtractFilePath(FPdfTemp));
+  FPdfBusy := True;
+  Screen.Cursor := crHourGlass;
+  if FPdfWatch = nil then
+  begin
+    FPdfWatch := TTimer.Create(Self);
+    FPdfWatch.Interval := 60000;
+    FPdfWatch.OnTimer := PdfWatchTick;
+  end;
+  FPdfWatch.Enabled := False;
+  FPdfWatch.Enabled := True;
+  { the page as the text is now. In Edit the page is not on screen, and
+    stays that way. }
+  FQuietRefresh := FEditing and not FSplit;
+  try
+    FKeepViewPlace := True;
+    RefreshView;
+  finally
+    FQuietRefresh := False;
+  end;
+  if FNavigating then
+    FPdfAfterNav := True
+  else
+    PdfWhenReady;
+end;
+
+{ Asks the page to say "pdf-ready" once its pictures have loaded, or failed
+  to. It waits a moment first, so a new body sent just before is in place. }
+procedure TMainForm.PdfWhenReady;
+begin
+  FView.ExecuteScript(
+    'setTimeout(function(){var d=false;' +
+    'function go(){if(d)return;d=true;window.chrome.webview.postMessage("pdf-ready");}' +
+    'var im=[].slice.call(document.images).filter(function(i){return !i.complete;});' +
+    'var n=im.length;if(!n){go();return;}' +
+    'function t(){if(--n<=0)go();}' +
+    'im.forEach(function(i){i.addEventListener("load",t);i.addEventListener("error",t);});' +
+    'setTimeout(go,15000);},100);');
+end;
+
+{ Letter paper, with the colors behind code and tables, and no header or
+  footer. The sizes are in inches. }
+procedure TMainForm.PdfPrint;
+var
+  Settings: ICoreWebView2PrintSettings;
+begin
+  if not FPdfBusy then
+    Exit;
+  Settings := FView.CreatePrintSettings;
+  if Settings <> nil then
+  begin
+    Settings.Set_ShouldPrintBackgrounds(1);
+    Settings.Set_ShouldPrintHeaderAndFooter(0);
+    Settings.Set_PageWidth(8.5);
+    Settings.Set_PageHeight(11);
+    Settings.Set_MarginTop(0.7);
+    Settings.Set_MarginBottom(0.7);
+    Settings.Set_MarginLeft(0.75);
+    Settings.Set_MarginRight(0.75);
+  end;
+  if not FView.PrintToPDF(FPdfTemp, Settings) then
+    PdfDone(False, 'The page view could not start the PDF.');
+end;
+
+procedure TMainForm.PdfCompleted(Sender: TCustomEdgeBrowser; ErrorCode: HRESULT; IsSuccessful: Boolean);
+begin
+  if IsSuccessful then
+    PdfDone(True, '')
+  else
+    PdfDone(False, 'The page view could not write the PDF.');
+end;
+
+procedure TMainForm.PdfWatchTick(Sender: TObject);
+begin
+  PdfDone(False, 'It took too long.');
+end;
+
+procedure TMainForm.PdfDone(Ok: Boolean; const Why: string);
+var
+  Dest, Reason: string;
+begin
+  if not FPdfBusy then
+    Exit;
+  FPdfBusy := False;
+  FPdfAfterNav := False;
+  FPdfWatch.Enabled := False;
+  Screen.Cursor := crDefault;
+  Dest := FPdfDest;
+  Reason := Why;
+  if Ok and not CopyFile(PChar(FPdfTemp), PChar(Dest), False) then
+  begin
+    Ok := False;
+    Reason := SysErrorMessage(GetLastError) + #13#10#13#10 +
+      'If ' + ExtractFileName(Dest) + ' is open in another program, close it and try again.';
+  end;
+  System.SysUtils.DeleteFile(FPdfTemp);
+  if not Ok then
+  begin
+    MessageDlg('The PDF could not be made.'#13#10#13#10 + Reason, mtError, [mbOK], 0);
+    Exit;
+  end;
+  if MessageDlg('Saved ' + Dest + #13#10#13#10'Open it?', mtInformation, [mbYes, mbNo], 0) = mrYes then
+    ShellExecute(Handle, 'open', PChar(Dest), nil, nil, SW_SHOWNORMAL);
+end;
+
+procedure TMainForm.PdfClick(Sender: TObject);
+begin
+  SavePdf;
 end;
 
 procedure TMainForm.ReplaceSelection(const Text: string; CaretBack: Integer);
@@ -2697,6 +2893,8 @@ begin
     Action := 15
   else if (Shift = [ssAlt]) and (Message.CharCode = VK_RIGHT) then
     Action := 16
+  else if (Shift = [ssCtrl]) and (Message.CharCode = Ord('P')) then
+    Action := 18
   else if (Shift = [ssCtrl]) and (Message.CharCode = Ord('N')) then
     Action := 5
   else if (Shift = [ssCtrl]) and ((Message.CharCode = Ord('0')) or (Message.CharCode = VK_NUMPAD0)) then
@@ -2747,6 +2945,7 @@ begin
         15: GoHistory(-1);
         16: GoHistory(1);
         17: ToggleOutline;
+        18: SavePdf;
       end;
     end);
 end;

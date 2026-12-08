@@ -733,8 +733,13 @@ begin
   Result :=
     ':root { color-scheme: light; --bg: #ffffff; --fg: #1b1b1b; --muted: #606060;' +
     '--accent: #0054d2; --rule: #d9d9d9; --code-bg: #eff1f4; }' +
-    'html[data-theme="dark"] { color-scheme: dark; --bg: #1e1e1e; --fg: #e8e8e8;' +
-    '--muted: #a6a6a6; --accent: #6cb6ff; --rule: #404040; --code-bg: #2d2f33; }' +
+    // The dark colors are for the screen. A PDF is always in the light ones.
+    '@media screen { html[data-theme="dark"] { color-scheme: dark; --bg: #1e1e1e; --fg: #e8e8e8;' +
+    '--muted: #a6a6a6; --accent: #6cb6ff; --rule: #404040; --code-bg: #2d2f33; } }' +
+    '@media print { html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
+    'article { max-width: none; padding: 0; } h1, h2, h3, h4, h5, h6 { break-after: avoid; }' +
+    'pre { white-space: pre-wrap; word-break: break-word; }' +
+    'pre, table, blockquote, img { break-inside: avoid; } }' +
     'html, body { margin: 0; background: var(--bg); color: var(--fg); }' +
     'body { font-family: "Segoe UI", sans-serif; font-size: 17px; line-height: 1.65; }' +
     'article { max-width: 68ch; margin: 0 auto; padding: 48px 28px 80px; }' +
@@ -755,8 +760,8 @@ begin
     { code colors }
     ':root { --c-c: #6e7781; --c-s: #0a3069; --c-n: #0550ae; --c-k: #cf222e; --c-t: #116329; --c-a: #953800;' +
     ' --note: #0969da; --tip: #1a7f37; --important: #8250df; --warning: #9a6700; --caution: #cf222e; }' +
-    'html[data-theme="dark"] { --c-c: #8b949e; --c-s: #a5d6ff; --c-n: #79c0ff; --c-k: #ff7b72; --c-t: #7ee787;' +
-    ' --c-a: #ffa657; --note: #4493f8; --tip: #3fb950; --important: #ab7df8; --warning: #d29922; --caution: #f85149; }' +
+    '@media screen { html[data-theme="dark"] { --c-c: #8b949e; --c-s: #a5d6ff; --c-n: #79c0ff; --c-k: #ff7b72; --c-t: #7ee787;' +
+    ' --c-a: #ffa657; --note: #4493f8; --tip: #3fb950; --important: #ab7df8; --warning: #d29922; --caution: #f85149; } }' +
     'pre .c { color: var(--c-c); font-style: italic; } pre .s { color: var(--c-s); }' +
     'pre .n { color: var(--c-n); } pre .k { color: var(--c-k); }' +
     'pre .t { color: var(--c-t); } pre .a { color: var(--c-a); }' +

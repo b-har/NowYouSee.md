@@ -6,7 +6,7 @@ object MainForm: TMainForm
   ClientWidth = 1100
   Color = clBtnFace
   Constraints.MinHeight = 360
-  Constraints.MinWidth = 896
+  Constraints.MinWidth = 936
   DoubleBuffered = True
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -123,8 +123,17 @@ object MainForm: TMainForm
       Caption = 'Save'
       OnClick = SaveClick
     end
+    object BtnPdf: TSpeedButton
+      Left = 544
+      Top = 0
+      Width = 32
+      Height = 24
+      Hint = 'Save as PDF (Ctrl+P)'
+      Caption = 'PDF'
+      OnClick = PdfClick
+    end
     object BtnOutline: TSpeedButton
-      Left = 552
+      Left = 592
       Top = 0
       Width = 32
       Height = 24
@@ -135,7 +144,7 @@ object MainForm: TMainForm
       OnClick = OutlineClick
     end
     object BtnZoomOut: TSpeedButton
-      Left = 600
+      Left = 640
       Top = 0
       Width = 32
       Height = 24
@@ -144,7 +153,7 @@ object MainForm: TMainForm
       OnClick = ZoomOutClick
     end
     object BtnZoom: TSpeedButton
-      Left = 640
+      Left = 680
       Top = 0
       Width = 48
       Height = 24
@@ -153,7 +162,7 @@ object MainForm: TMainForm
       OnClick = ZoomResetClick
     end
     object BtnZoomIn: TSpeedButton
-      Left = 696
+      Left = 736
       Top = 0
       Width = 32
       Height = 24
@@ -162,7 +171,7 @@ object MainForm: TMainForm
       OnClick = ZoomInClick
     end
     object BtnTheme: TSpeedButton
-      Left = 744
+      Left = 784
       Top = 0
       Width = 32
       Height = 24

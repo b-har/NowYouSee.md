@@ -45,7 +45,7 @@ commonmark.js:
 
 ## Font Awesome
 
-Nineteen of the toolbar icons are PNG renderings of glyphs from Font Awesome 4 by Dave Gandy, https://fontawesome.com/v4/. The font is licensed under the SIL Open Font License 1.1, https://scripts.sil.org/OFL. The files and their Font Awesome names are listed in `src/delphi/icons/README.md`. The other seven icons were drawn for this program.
+Twenty of the toolbar icons are PNG renderings of glyphs from Font Awesome 4 by Dave Gandy, https://fontawesome.com/v4/. The font is licensed under the SIL Open Font License 1.1, https://scripts.sil.org/OFL. The files and their Font Awesome names are listed in `src/delphi/icons/README.md`. The other seven icons were drawn for this program.
 
 ## SynEdit
 
